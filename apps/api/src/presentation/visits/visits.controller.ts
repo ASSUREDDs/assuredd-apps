@@ -1,5 +1,6 @@
 import type { TrackBatchResponse, Visit as VisitResponse } from '@app/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import type { LngLat } from '@domain/shared/geo';
 import type { Visit } from '@domain/visits/visit.entity';
@@ -11,9 +12,10 @@ import { StartVisitUseCase } from '@application/visits/start-visit.usecase';
 
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ApiAuth, ApiErrors } from '../openapi/api-error';
 import { DomainErrorHttpMapper } from '../shared/domain-error-http.mapper';
 import { Idempotent } from '../shared/idempotency.interceptor';
-import { StartVisitDto, TrackBatchDto, VisitEventDto } from './dto/visit.dto';
+import { StartVisitDto, TrackBatchDto, TrackBatchResponseDto, VisitDto, VisitEventDto } from './dto/visit.dto';
 
 function toResponse(visit: Visit): VisitResponse {
     return {
@@ -29,6 +31,9 @@ function toResponse(visit: Visit): VisitResponse {
     };
 }
 
+@ApiTags('visits')
+@ApiAuth()
+@ApiErrors()
 @Controller('visits')
 @UseGuards(JwtAuthGuard)
 export class VisitsController {
@@ -42,6 +47,7 @@ export class VisitsController {
 
     @Post()
     @Idempotent()
+    @ApiCreatedResponse({ type: VisitDto })
     async start(@CurrentUser() user: AccessTokenPayload, @Body() dto: StartVisitDto): Promise<VisitResponse> {
         const result = await this.startVisit.execute({
             tenantId: user.tenantId,
@@ -57,6 +63,7 @@ export class VisitsController {
     }
 
     @Get(':id')
+    @ApiOkResponse({ type: VisitDto })
     async get(@CurrentUser() user: AccessTokenPayload, @Param('id', ParseUUIDPipe) id: string): Promise<VisitResponse> {
         const result = await this.getVisit.execute(user.tenantId, user.sub, id);
         if (!result.ok) throw this.errors.toHttpException(result.error);
@@ -67,6 +74,7 @@ export class VisitsController {
     // The first report of an event wins and a finished visit does not change, so repeating this is harmless.
     @Post(':id/events')
     @HttpCode(HttpStatus.OK)
+    @ApiOkResponse({ type: VisitDto })
     async event(
         @CurrentUser() user: AccessTokenPayload,
         @Param('id', ParseUUIDPipe) id: string,
@@ -87,6 +95,7 @@ export class VisitsController {
     @Post(':id/points')
     @Idempotent()
     @HttpCode(HttpStatus.OK)
+    @ApiOkResponse({ type: TrackBatchResponseDto })
     async points(
         @CurrentUser() user: AccessTokenPayload,
         @Param('id', ParseUUIDPipe) id: string,

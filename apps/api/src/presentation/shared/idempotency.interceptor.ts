@@ -12,6 +12,7 @@ import {
     UnprocessableEntityException,
     UseInterceptors,
 } from '@nestjs/common';
+import { ApiHeader } from '@nestjs/swagger';
 
 import type { AccessTokenPayload } from '@application/auth/ports/token.port';
 import { IDEMPOTENCY_STORE, type IdempotencyStore } from '@application/shared/ports/idempotency-store.port';
@@ -100,4 +101,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
     }
 }
 
-export const Idempotent = (): MethodDecorator & ClassDecorator => applyDecorators(UseInterceptors(IdempotencyInterceptor));
+export const Idempotent = (): MethodDecorator & ClassDecorator =>
+    applyDecorators(
+        UseInterceptors(IdempotencyInterceptor),
+        ApiHeader({
+            name: 'Idempotency-Key',
+            required: true,
+            description:
+                'Unique key per write, 8-128 characters. Retrying with the same key returns the first response instead of repeating the write.',
+        }),
+    );

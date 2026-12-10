@@ -1,4 +1,5 @@
 export * from './addresses';
+export * from './api';
 export * from './auth';
 export * from './entrances';
 export * from './geo';

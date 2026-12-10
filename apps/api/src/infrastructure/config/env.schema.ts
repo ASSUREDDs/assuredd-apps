@@ -13,6 +13,8 @@ const EnvSchema = z.object({
     OBSTACLE_DISMISS_THRESHOLD: z.coerce.number().int().min(1).default(3),
     ACCESS_TTL_SEC: z.coerce.number().int().positive().default(900),
     REFRESH_TTL_SEC: z.coerce.number().int().positive().default(2592000),
+    /** Serves `/v1/openapi.json` and Swagger UI at `/v1/docs`. Off in production unless set. */
+    API_DOCS_ENABLED: z.stringbool().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

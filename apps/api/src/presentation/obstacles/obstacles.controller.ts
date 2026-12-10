@@ -12,6 +12,7 @@ import {
     Query,
     UseGuards,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import type { SearchArea } from '@domain/obstacles/obstacle.repository';
 import type { AccessTokenPayload } from '@application/auth/ports/token.port';
@@ -22,11 +23,21 @@ import { VoteObstacleUseCase } from '@application/obstacles/vote-obstacle.usecas
 
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ApiAuth, ApiErrors } from '../openapi/api-error';
 import { DomainErrorHttpMapper } from '../shared/domain-error-http.mapper';
 import { Idempotent } from '../shared/idempotency.interceptor';
-import { CreateObstacleDto, SearchObstaclesQueryDto, VoteObstacleDto } from './dto/obstacle.dto';
+import {
+    CreateObstacleDto,
+    ObstacleDto,
+    ObstacleListResponseDto,
+    SearchObstaclesQueryDto,
+    VoteObstacleDto,
+} from './dto/obstacle.dto';
 import { toObstacleResponse } from './obstacle-response.mapper';
 
+@ApiTags('obstacles')
+@ApiAuth()
+@ApiErrors()
 @Controller('obstacles')
 @UseGuards(JwtAuthGuard)
 export class ObstaclesController {
@@ -40,6 +51,7 @@ export class ObstaclesController {
 
     @Post()
     @Idempotent()
+    @ApiCreatedResponse({ type: ObstacleDto })
     async create(@CurrentUser() user: AccessTokenPayload, @Body() dto: CreateObstacleDto): Promise<Obstacle> {
         const shape =
             dto.shape.type === 'circle'
@@ -59,6 +71,7 @@ export class ObstaclesController {
     }
 
     @Get()
+    @ApiOkResponse({ type: ObstacleListResponseDto })
     async search(
         @CurrentUser() user: AccessTokenPayload,
         @Query() query: SearchObstaclesQueryDto,
@@ -80,6 +93,7 @@ export class ObstaclesController {
     @Post(':id/votes')
     @Idempotent()
     @HttpCode(HttpStatus.OK)
+    @ApiOkResponse({ type: ObstacleDto })
     async vote(
         @CurrentUser() user: AccessTokenPayload,
         @Param('id', ParseUUIDPipe) id: string,
@@ -98,6 +112,7 @@ export class ObstaclesController {
 
     @Delete(':id')
     @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiNoContentResponse()
     async remove(@CurrentUser() user: AccessTokenPayload, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
         const result = await this.removeObstacle.execute({
             tenantId: user.tenantId,

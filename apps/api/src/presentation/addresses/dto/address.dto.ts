@@ -1,4 +1,5 @@
 import { createZodDto } from 'nestjs-zod';
-import { SearchAddressesQuerySchema } from '@app/contracts';
+import { AddressListResponseSchema, SearchAddressesQuerySchema } from '@app/contracts';
 
 export class SearchAddressesQueryDto extends createZodDto(SearchAddressesQuerySchema) {}
+export class AddressListResponseDto extends createZodDto(AddressListResponseSchema) {}
