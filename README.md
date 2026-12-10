@@ -50,7 +50,7 @@ docker compose --profile routing ps
 curl --fail --show-error http://localhost:3550/health
 ```
 
-Expect `"status":"ok"` from `/health`. If the API is still starting, repeat `curl` after a few seconds. On failure, inspect `docker compose logs --tail=100 api db`.
+Expect `"status":"ok"` from `/health`. If the API is still starting, repeat `curl` after a few seconds. The API itself lives under `/v1`; its documentation is at http://localhost:3550/v1/docs. On failure, inspect `docker compose logs --tail=100 api db`.
 
 The first graph build for Lviv oblast can take time, so complete it before the demo. The container may already show `Up` while building, and API `/health` only checks the database. Follow the build progress:
 
@@ -113,34 +113,82 @@ The whole point of this setup is the shared contracts package. API request and r
 
 ## About the project
 
-**ASSURED** is an enterprise micro-navigation platform for the last meters of urban logistics: arches, closed courtyards, entrances without codes. Standard maps (Google Maps, Waze) are not built for pedestrian delivery inside closed city blocks, so couriers lose time wandering through blind spots, miss delivery slots (SLAs) and take long to onboard.
+**ASSURED** is an enterprise B2B SaaS module for last-mile micro-navigation. It removes blind spots in residential blocks, courtyards and gated areas by mining passive courier tracks and building geospatial graphs from them (*Passive Trajectory Mining*).
 
-ASSURED gives couriers precise courtyard navigation (instructions, entrances, intercom codes). Passive tracking of their on-foot routes (`LineString`) feeds a per-client knowledge graph, so the product keeps learning courtyards without anyone mapping them by hand.
-
-- **Target market:** large e-commerce companies, retailers and marketplaces with their own delivery fleets (100+ couriers) in big cities. Decision makers are COOs, heads of logistics and heads of IT.
+- **Mission:** make on-foot and micromobility delivery in dense cities predictable and free of obstacles.
+- **Vision:** become the standard for micro-navigation data for commercial fleets in CEE and the US.
+- **Problem:** standard maps do not show courtyard passages, arches or the right entrances. According to internal last-mile market research, finding the entrance in a complex residential block can take up to 75% of the on-foot part of a delivery.
+- **Target customers:** Q-commerce, dark stores and e-commerce retailers with their own delivery fleets. With 15-30 minute delivery, a delay in a courtyard is critical. Decision makers are COOs, heads of logistics and heads of IT.
 - **Business model:** enterprise B2B. Annual enterprise licences or per-fleet-size contracts, with a custom SLA and integration into the client's existing TMS.
 - **Value:** guaranteed SLA compliance, 15-20% less fleet working time, and courier experience turned into a closed corporate knowledge base. One client's data is never mixed with another's.
 - **Go-to-market:** direct enterprise sales, paid or free pilots (PoC) on a limited area or part of the fleet to prove a 5x ROI, and partnerships with TMS vendors to embed the navigation module.
+- **Stage and location:** the local MVP is built and is being prepared for a pilot launch and for publication in the App Store and Google Play. Scaling within IdeasLab UCU. The home market is Ukraine, then CEE.
+
+### Current priorities
+
+- Turn active negotiations with Q-commerce operators into the first pilots.
+- Run the backend and the Docker containers with the C++ algorithm locally.
+- Prepare the mobile app for publication in the App Store and Google Play.
+
+### Traction and customer insights
+
+- **Customer development:** more than 40 in-depth interviews with operations directors and heads of logistics at Q-commerce and e-commerce companies.
+- **Key finding:** couriers can spend up to 75% of the on-foot part of a delivery finding their way through courtyards, which puts fast-delivery SLAs at risk.
+- **Pilot pipeline:** active negotiations for the first pilots. Leading fast-delivery and e-commerce players are listed only with the status "In active negotiations / Target pipeline". Never use unconfirmed logos.
+
+### Expansion roadmap
+
+1. **Phase 1, Ukraine: beachhead and validation.** Bring the local MVP to stable operation, run commercial pilots with Q-commerce operators and collect the first confirmed cases of GPS noise cleaning and courier time saved.
+2. **Phase 2, CEE: regional scaling.** Enter Poland and neighbouring Central and Eastern European countries, where urban development is similar to Ukraine's and logistics density is high. Goal: prove the regional model and scale it to a stable ARR in the millions.
+3. **Phase 3, US: large market.** Enter through partnerships with US logistics platforms or accelerator programmes, such as the Race to Revenue track at Notre Dame. It comes later because of US-specific challenges: gated communities with controlled entry and complex numbering, and long distances. The graph-building and track-cleaning algorithm may fit this case, but entry needs a strong financial and technical base.
+
+### How it works
+
+1. **Data collection.** The system aggregates passive courier tracks (`LineString`) and obstacle reports.
+2. **Algorithmic processing.** The C++ core cleans GPS noise, including interference from electronic warfare (EW), and builds a closed graph of courtyards, arches and entrances.
+3. **Navigation.** The courier gets a precise micro-hint in the app or through the SDK.
+
+**Why not Google Maps?** Standard navigators are built around the roadway (street-only) and hold no data about in-courtyard logistics, arches or building entrances.
 
 ### How the product fits together
 
-Full details are in [logic.pdf](logic.pdf) (how each part works and why), the architecture diagram is [schema.png](schema.png).
+This is the target design. Full details are in [logic.pdf](logic.pdf) (how each part works and why). What the code does today is in [Target design vs current code](#target-design-vs-current-code).
 
 | Part | What it does |
 | --- | --- |
-| Assuredd app | React Native (Expo) courier app for iOS and Android, a thin UI over the SDK. This is `apps/mobile`. |
-| Client SDK | `sdk-core` (TypeScript: server calls, offline queue, route check) and `sdk-react-native` (map and ready-made screens), so clients embed navigation in their own courier app. Native iOS and Android versions come later. |
-| Public API | NestJS, REST `/v1`, OpenAPI. Single entry point: obstacles, nearby search, routes, intercom codes. The key or token identifies the client (tenant), never the request. This is `apps/api`. |
-| Database | PostgreSQL with PostGIS. Every record has a `tenant_id`, with row-level security. Intercom codes are encrypted and each access is logged. OSM buildings, entrances and addresses are shared tables. |
-| Routing service | Separate container around a C++ algorithm. Holds client graphs in memory and returns a route for a client, start, target and a list of active obstacles. Knows nothing about orders or couriers. |
-| Routing algorithm | C++ core. Finds the best walking path through a courtyard, treating active obstacles as closed or expensive segments. Behind a `RouteProvider` interface, with TomTom as a fallback. |
-| Client graph | Binary file per client and region in S3: nodes (street points, arches, entrances, doors) and edges (type, length, confidence from how many couriers walked it). |
-| Graph build | Daily job per client: clean GPS errors, snap tracks to OSM streets and buildings, create a passage where many couriers walked the same way, write a new graph file. |
-| Courier tracks | Passive tracking in the SDK, sent in batches when online. Raw tracks are deleted after a retention period. |
-| OSM data | Weekly job: Geofabrik Ukraine dump, `osmium` extract, validation, base and tiles to S3 (versioned, `latest.json`), buildings and entrances into the DB. |
-| Map | Vector tiles in PMTiles, one file per region on a CDN, optionally downloaded to the phone for offline use. |
+| Assuredd app | Standalone courier app for iOS and Android: React Native (Expo), Feature-Sliced Design, TanStack Query for caching and offline scenarios, map rendered with MapLibre. A thin UI over the SDK. This is `apps/mobile`. |
+| Client SDK | Three levels: `sdk-core` (TypeScript: server calls, offline queue, route check), `sdk-react-native` (map and ready-made screens), and native iOS and Android SDKs later. Short-lived tokens authorize corporate clients; the offline queue uses idempotency keys. |
+| Public API | NestJS (TypeScript), clean architecture, in a Docker container. REST `/v1`, OpenAPI. Single entry point: obstacles, nearby search, routes, intercom codes. The key or token identifies the client (tenant), never the request. This is `apps/api`. |
+| Database | PostgreSQL with PostGIS. Every record has a `tenant_id` and is isolated with row-level security (RLS). Intercom codes are encrypted and each access is written to an audit log. OSM buildings, entrances and addresses are shared tables. |
+| Routing service | Separate Docker microservice around the C++ core. Loads each client's binary graph from S3 into memory and returns a route line, length and estimated time for a client, start, target and list of active obstacles. Stores nothing about orders or couriers, so it scales separately from the API and a failure stays contained. |
+| Routing algorithm | C++ core. Finds a walking path through the courtyard graph. Active obstacles close segments or make them more expensive at request time, so a new obstacle counts immediately. Returns "no way through" when there is no detour. |
+| `RouteProvider` | Interface the API uses to switch between the C++ core and TomTom. TomTom is a temporary fallback for demos and a safety net while the own algorithm matures, not the main engine: it does not know courtyards, arches or entrances, and it bills per request. |
+| Client graph | Compact binary file with a format version, one per client and region, in S3. Nodes are street points, arch entrances, building entrances and doors. Edges hold length, type (sidewalk, courtyard, arch, stairs) and confidence from how many couriers walked them. Graphs of different clients are never merged. |
+| Graph build | Separate C++ job, daily per client: clean GPS errors (inaccurate points, impossible jumps, EW distortion), snap tracks to OSM streets and buildings, add a passage where many couriers walked the same way (one pass may be chance, many confirm it), write a new graph version to S3. Kept apart from the routing service because it needs a lot of memory and must not slow down courier requests. |
+| Courier tracks | The SDK collects coordinates with time and accuracy in the background, forms `LineString`s and sends them in batches when online; offline data waits in a queue. Stored per client and courier. Raw records are deleted after a retention period. |
+| OSM data | Weekly container: download the Ukraine extract from Geofabrik and verify it, cut the area and keep pedestrian-relevant data with `osmium`, store a versioned base in S3 for quick rollback. Buildings, entrances and addresses also go into the database. OSM gives the base; courier tracks add passages missing from the open map. |
+| Map | Vector tiles in PMTiles, one file per region, served from a CDN and rendered with MapLibre instead of a commercial map provider. A region file can be downloaded to the phone for offline use. The map and the graph use the same OSM data, so the courier never sees a passage the algorithm ignores. The map must show "© OpenStreetMap contributors". |
 
-Note: the target design in the documents uses MapLibre and PMTiles. The current mobile app still renders the map with Mapbox (`@rnmapbox/maps`).
+### Target design vs current code
+
+The repository holds the MVP. Several parts of the target design are not built yet or use simpler stand-ins:
+
+| Part | Target design | In this repository now |
+| --- | --- | --- |
+| Map | MapLibre + PMTiles from a CDN, offline region download | Mapbox (`@rnmapbox/maps`), online tiles only |
+| Routing | C++ core in its own container, TomTom as fallback, both behind `RouteProvider` | Valhalla (open source, self-hosted on OSM data) is the only `RouteProvider`. No C++ core and no TomTom adapter yet |
+| Client graph and graph build | Daily C++ job per client, graphs in S3 | Not started. Tracks are already collected as raw material |
+| Courier tracks | Passive background collection, `LineString` batches | Points recorded only during a delivery and within 300 m of the address, after courier consent; batches of up to 200 points; raw points deleted after 30 days (`TRACK_RETENTION_DAYS`) |
+| Tenant isolation | Row-level security on `tenant_id` | `tenant_id` on every domain table, filtered in application code. No RLS policies yet |
+| Intercom codes | Encrypted, every access audited | Not implemented |
+| SDK | `sdk-core`, `sdk-react-native`, native later | Not extracted yet: offline queue, idempotency keys and route check live inside `apps/mobile`. Public API designed in [docs/sdk-api.md](docs/sdk-api.md), plan in [docs/sdk-plan.md](docs/sdk-plan.md) |
+| Client auth | Short-lived tokens for corporate clients | Courier JWT access and refresh tokens |
+| Public API | REST `/v1`, OpenAPI | Done: REST under `/v1`, OpenAPI 3.1 spec in `apps/api/openapi.json` (checked in CI), one error format |
+| OSM pipeline | Weekly Geofabrik + `osmium`, versioned in S3 | Valhalla downloads an OSM extract on first start (Lviv oblast by default) |
+| Geocoder | Not specified | Photon behind a `Geocoder` port, public development server. Street hints at registration call Mapbox directly from the phone |
+| Admin | Internal tooling | Not yet (MVP stage 6) |
+
+Stage-by-stage progress is in [docs/mvp-plan.md](docs/mvp-plan.md). The architecture for the team, in Ukrainian, is in [docs/architecture.uk.md](docs/architecture.uk.md).
 
 ---
 
@@ -804,6 +852,25 @@ curl localhost:3000/health          # 503, status "error"
 ```
 
 The health controller lives in `presentation` even though it is an operational concern. Keeping one rule ("HTTP endpoints live in presentation") is worth more than the theoretical purity of putting it elsewhere, because exceptions are what make people disable the boundary linter.
+
+### API versions, OpenAPI and errors
+
+The API is the contract for the SDK and for client integrations ([docs/sdk-api.md](docs/sdk-api.md)), so its shape is fixed in three places.
+
+**Versioned paths.** Every endpoint is served under `/v1` (`API_BASE_PATH` in `@app/contracts`, applied in `main.ts` through `configureApiPrefix`). Only `/health` stays outside, because infrastructure checks should not depend on the API version. Inside `/v1` changes are additive only: new endpoints, new optional fields, new error codes. A breaking change goes to `/v2`.
+
+**OpenAPI spec.** The spec is generated from the controllers and the zod DTOs (`@nestjs/swagger` + `nestjs-zod`), as OpenAPI 3.1 because zod 4 emits JSON Schema 2020-12. Controllers declare their responses with `@ApiOkResponse({ type: SomeDto })`, where `SomeDto` is `createZodDto` over a contract schema; writes with `@Idempotent()` document the `Idempotency-Key` header automatically.
+
+- Served at `/v1/openapi.json`, with Swagger UI at `/v1/docs`, when `API_DOCS_ENABLED` is true. It defaults to true outside production; local Docker Compose turns it on.
+- Committed as [`apps/api/openapi.json`](apps/api/openapi.json). Regenerate it after changing a controller or a contract schema:
+
+```bash
+pnpm --filter @app/api openapi
+```
+
+The export starts Nest in preview mode, so it needs no database and no secrets. CI regenerates the file and fails if it differs from the committed one.
+
+**One error format.** `GlobalExceptionFilter` turns every error into `{ code, message, issues? }` (`ApiErrorResponseSchema` in `@app/contracts`). Domain errors keep their own code; validation errors become `VALIDATION_FAILED` with the field `issues`; errors from Nest or guards get a code from the HTTP status (`UNAUTHORIZED`, `NOT_FOUND`, ...). A code may add fields of its own, e.g. `ROUTE_BLOCKED` carries `obstacleIds`. Codes are stable; messages may change. The list of codes is in [docs/sdk-api.md](docs/sdk-api.md#errors).
 
 ### Path aliases
 
