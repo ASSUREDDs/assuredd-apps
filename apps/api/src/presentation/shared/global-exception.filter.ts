@@ -7,7 +7,6 @@ interface HttpResponseLike {
     json(body: unknown): void;
 }
 
-/** Codes for errors that Nest or a guard raise without one of our own. */
 const STATUS_CODES: Partial<Record<number, string>> = {
     400: 'BAD_REQUEST',
     401: 'UNAUTHORIZED',
@@ -21,7 +20,6 @@ const STATUS_CODES: Partial<Record<number, string>> = {
     429: 'TOO_MANY_REQUESTS',
 };
 
-/** Every error leaves the API as `{ code, message, issues? }` (`ApiErrorResponse` in the contracts). */
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
     private readonly logger = new Logger(GlobalExceptionFilter.name);
@@ -51,7 +49,6 @@ function toApiError(exception: HttpException, status: number): ApiErrorResponse 
     const message = readMessage(body) ?? exception.message;
 
     if (isRecord(body) && typeof body.code === 'string') {
-        // Keep the fields a code adds to the contract, e.g. `obstacleIds` of ROUTE_BLOCKED.
         return { ...body, code: body.code, message };
     }
     return { code: STATUS_CODES[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : `HTTP_${status}`), message };
