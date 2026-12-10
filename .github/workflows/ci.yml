@@ -33,3 +33,10 @@ jobs:
           restore-keys: turbo-
 
       - run: pnpm turbo typecheck lint test build
+
+      # The committed spec is the API contract for the SDK and client integrations.
+      # It must change in the same pull request as the controllers or schemas it describes.
+      - name: OpenAPI spec is up to date
+        run: |
+          pnpm --filter @app/api openapi
+          git diff --exit-code -- apps/api/openapi.json || (echo "Run 'pnpm --filter @app/api openapi' and commit apps/api/openapi.json" && exit 1)
