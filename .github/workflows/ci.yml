@@ -34,8 +34,6 @@ jobs:
 
       - run: pnpm turbo typecheck lint test build
 
-      # The committed spec is the API contract for the SDK and client integrations.
-      # It must change in the same pull request as the controllers or schemas it describes.
       - name: OpenAPI spec is up to date
         run: |
           pnpm --filter @app/api openapi

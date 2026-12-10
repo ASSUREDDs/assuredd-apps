@@ -5,7 +5,6 @@ import { HealthCheck, HealthCheckService, HealthIndicatorService } from '@nestjs
 
 import { type Database,DB } from '@infrastructure/db';
 
-/** Infrastructure check, outside `/v1` and outside the public API spec. */
 @ApiExcludeController()
 @Controller('health')
 export class HealthController {
