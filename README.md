@@ -290,6 +290,7 @@ assuredd-apps/
   .npmrc                    node-linker=hoisted
   .dockerignore
   Dockerfile                backend image, built from the repo root
+  scripts/docker/           helpers for the backend image: strip mobile deps, check versions
   docker-compose.yml        postgres + api for local use
   .github/workflows/ci.yml
 
@@ -359,7 +360,7 @@ Unable to resolve "expo-modules-core" from ".../node_modules/expo/src/Expo.ts"
 
 The cost is that strict dependency isolation is gone. A package can import something it did not declare in its own `package.json`. This is a known trade off in the React Native ecosystem and Expo recommends the same thing for pnpm monorepos.
 
-It does not affect the backend image. `pnpm deploy` builds an isolated artifact regardless of the linker.
+It does not affect the backend image: the image installs its production dependencies with the isolated linker (see [Dockerfile](#dockerfile)).
 
 If you ever change this setting, wipe everything first, otherwise pnpm keeps the old structure:
 
@@ -424,7 +425,7 @@ Every package must have a script for every task listed here, otherwise Turborepo
 }
 ```
 
-The `files` field matters for Docker. `pnpm deploy` copies only what is listed there.
+The API image copies only the built `dist` of this package (see [Dockerfile](#dockerfile)).
 
 ### Example schema
 
@@ -1044,7 +1045,7 @@ You should get exactly two errors: one for the external import in the domain, on
 }
 ```
 
-Also add `"files": ["dist", "drizzle"]` to `apps/api/package.json`. Without `drizzle` in that list, `pnpm deploy` will not copy the migration SQL into the production image.
+The production image copies `apps/api/drizzle` next to `dist`, because `dist/migrate` reads the migration SQL from `./drizzle`.
 
 ---
 
@@ -1504,35 +1505,61 @@ FROM node:22-alpine AS base
 RUN corepack enable
 WORKDIR /repo
 
-FROM base AS deps
+FROM base AS manifests
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
 COPY apps/api/package.json            apps/api/
 COPY packages/contracts/package.json  packages/contracts/
-RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+
+FROM manifests AS deps
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store,sharing=locked \
     pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY packages/contracts packages/contracts
 COPY apps/api          apps/api
 RUN pnpm --filter @app/api... build
-RUN pnpm --filter @app/api --prod deploy --legacy /out
+
+FROM manifests AS prod-deps
+COPY scripts/docker/strip-root-deps.cjs /tmp/
+RUN node /tmp/strip-root-deps.cjs
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store,sharing=locked \
+    pnpm install --frozen-lockfile --prod --filter @app/api... --config.node-linker=isolated
 
 FROM base AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-COPY --from=build /out ./
+COPY --from=prod-deps /repo ./
+COPY --from=build /repo/packages/contracts/dist packages/contracts/dist
+COPY --from=build /repo/apps/api/dist           apps/api/dist
+COPY --from=build /repo/apps/api/drizzle        apps/api/drizzle
+WORKDIR /app/apps/api
 USER node
-EXPOSE 3000
+EXPOSE 3550
 CMD ["node", "dist/main"]
 ```
 
 Why each piece is there:
 
-- `.npmrc` is copied on purpose. It holds `node-linker=hoisted`, and without it the install inside the image differs from the local one.
-- The `package.json` files are copied separately from the sources so the `pnpm install` layer stays cached until dependencies actually change. This saves minutes on every build.
+- `.npmrc` is copied on purpose. It holds `node-linker=hoisted`, so the build stage installs exactly like a local checkout.
+- The `package.json` files are copied separately from the sources so the `pnpm install` layers stay cached until dependencies actually change. This saves minutes on every build.
 - The three dots in `--filter @app/api...` mean "this package and everything it depends on", so contracts gets built first.
-- `pnpm deploy` produces an isolated folder with the app and its production dependencies, with workspace packages physically injected. `--legacy` avoids needing `inject-workspace-packages=true`. Build must run before deploy.
+- The `prod-deps` stage installs only the API's production dependencies, strictly from the lockfile (`--frozen-lockfile`). The image runs the same versions CI tested.
+- That install uses the isolated linker, because with `hoisted` pnpm installs every package of the lockfile and ignores `--filter`.
+- pnpm always installs the root project, and the root `package.json` lists `expo`, `react` and `react-native` for the mobile build. `scripts/docker/strip-root-deps.cjs` removes them from the copies of `package.json` and `pnpm-lock.yaml` inside that stage only. Without it the image grows by about 500 MB.
+- Not `pnpm deploy`. `pnpm deploy --legacy` resolves versions again without the lockfile, so the image ran other versions than CI (zod 4.6.7 instead of 4.5.4). Deploy without `--legacy` needs `inject-workspace-packages=true` for the whole workspace, which changes how `@app/contracts` is linked in local development.
+- `sharing=locked` on the cache mount: the two installs run in parallel and must not write to the pnpm store at the same time.
+- The runtime works from `/app/apps/api`, so `node dist/main` and `node dist/migrate` run as before, and `dist/migrate` finds the SQL in `./drizzle`.
 - `USER node` matters. Containers run as root by default and that is the first thing any audit flags.
+
+To check an image, compare its packages with the lockfile and the spec it exports with the committed one. When the image is right, the first prints `not in the lockfile: 0` and the second prints nothing:
+
+```bash
+docker build -t assured-api .
+docker run --rm -v "$PWD/scripts/docker/check-image-versions.cjs:/check.cjs:ro" -v "$PWD/pnpm-lock.yaml:/lock.yaml:ro" \
+  --entrypoint node assured-api /check.cjs /lock.yaml /app
+docker run --rm --user root --entrypoint sh assured-api \
+  -c 'node dist/openapi-export >/dev/null && cat openapi.json' | cmp - apps/api/openapi.json
+```
 
 ### .dockerignore
 
