@@ -1,0 +1,455 @@
+# SDK public API
+
+Stage 1 of the [SDK plan](sdk-plan.md). This is the contract that stages 2 and 4 implement: what a client's courier app calls and what it gets back. Anything not listed here is internal and may change without notice.
+
+Types such as `Obstacle`, `RoutePlan`, `Visit` or `LngLat` come from `@app/contracts`, which the SDK re-exports. `LngLat` is `[longitude, latitude]`.
+
+## Principles
+
+1. **Offline first.** Every write that can wait is stored on the device and sent later, exactly once (idempotency keys). The host app never has to retry.
+2. **No platform in the core.** `sdk-core` is plain TypeScript. It touches storage, location and the clock only through adapters, so it runs in tests and, later, in other runtimes.
+3. **No opinion on the host's stack.** The SDK does not require TanStack Query, zustand, i18next or a router. React bindings use `useSyncExternalStore`.
+4. **The host owns authentication.** The SDK asks for an access token and never stores credentials or API keys.
+5. **Same behaviour as our app.** The code is extracted from `apps/mobile`, and our app runs on the SDK (stage 5).
+
+## Packages
+
+```
+@app/contracts            zod schemas and types (exists)
+  ↑
+sdk-core                  client, modules, offline queue, tracking logic
+  ↑
+sdk-react-native          adapters, background task, config plugin, hooks, components
+  ↑
+host app                  apps/mobile or a client's courier app
+```
+
+Working names. The published names and npm scope are decided in stage 6, proposed `@assuredd/sdk-core` and `@assuredd/sdk-react-native`.
+
+## `sdk-core`
+
+### Creating a client
+
+```ts
+import { createAssuredClient } from '@assuredd/sdk-core';
+
+const client = createAssuredClient({
+    baseUrl: 'https://api.assuredd.com', // the SDK adds /v1 itself
+    auth: tokenProvider,
+    platform: adapters,
+});
+```
+
+```ts
+interface AssuredClientOptions {
+    /** Origin of the API, without the version path. */
+    baseUrl: string;
+    auth: TokenProvider;
+    platform: PlatformAdapters;
+    /** Default 15 000. Queued writes use a shorter timeout and are retried later. */
+    requestTimeoutMs?: number;
+    logger?: Logger;
+}
+
+interface AssuredClient {
+    readonly obstacles: ObstaclesModule;
+    readonly entrances: EntrancesModule;
+    readonly routes: RoutesModule;
+    readonly addresses: AddressesModule;
+    readonly deliveries: DeliveriesModule;
+    readonly sync: SyncModule;
+    /** Stops timers and listeners. Pending data stays in storage and is sent by the next client. */
+    destroy(): void;
+}
+```
+
+One client per signed-in courier. On sign-out the host calls `client.sync.clear()` and `destroy()`.
+
+### Authorization
+
+```ts
+interface TokenProvider {
+    /** A valid access token, or null when nobody is signed in. Called before each request. */
+    getAccessToken(): Promise<string | null>;
+    /**
+     * Called once when the API answers 401. Return a fresh token to retry the request,
+     * or null to give up: the request then fails with `UNAUTHORIZED` and queued writes wait.
+     */
+    refreshAccessToken?(): Promise<string | null>;
+}
+```
+
+- **Our app** implements it with the existing login and refresh-token flow (`/v1/auth/*`). The `auth` endpoints are not part of the SDK.
+- **A client's app** gets short-lived courier tokens from its own backend, which exchanges our API key for them (stage 3, decision 1 in the plan). The API key never reaches the phone.
+
+### Platform adapters
+
+```ts
+interface PlatformAdapters {
+    /** Durable storage for queues, known obstacles and tracking state. Values are JSON strings. */
+    storage: KeyValueStorage;
+    /** Needed only for `deliveries`. */
+    location?: LocationUpdates;
+    /** Optional. Lets the SDK flush queues as soon as the network returns instead of on the next timer. */
+    network?: NetworkMonitor;
+    /** Optional, for tests. Defaults to the system clock. */
+    clock?: () => Date;
+    /** Optional. Defaults to `crypto.randomUUID`. */
+    randomUUID?: () => string;
+}
+
+interface KeyValueStorage {
+    get(key: string): Promise<string | null>;
+    /** Must be atomic: a crash during `set` leaves the old value or the new one, never a mix. */
+    set(key: string, value: string): Promise<void>;
+    remove(key: string): Promise<void>;
+}
+
+type LocationMode = 'approach' | 'near';
+
+interface LocationUpdates {
+    /** `approach`: coarse and battery-friendly. `near`: precise, inside the address zone. */
+    start(mode: LocationMode): Promise<void>;
+    stop(): Promise<void>;
+    permission(): Promise<'always' | 'while_using' | 'denied'>;
+}
+
+interface NetworkMonitor {
+    subscribe(listener: (online: boolean) => void): () => void;
+}
+
+interface Logger {
+    warn(message: string, details?: unknown): void;
+    error(message: string, details?: unknown): void;
+}
+```
+
+`sdk-react-native` provides all of them. A host app on another stack implements these interfaces itself.
+
+### State
+
+Modules expose live state as stores, so any UI layer can subscribe:
+
+```ts
+interface ReadableStore<T> {
+    get(): T;
+    subscribe(listener: () => void): () => void;
+}
+```
+
+### Obstacles
+
+```ts
+type SearchArea =
+    | { type: 'bbox'; west: number; south: number; east: number; north: number } // at most 0.5° per side
+    | { type: 'radius'; center: LngLat; radiusM: number };                       // at most 5 000 m
+
+/** Result of a write that can wait for the network. */
+type WriteResult<T> =
+    | { status: 'sent'; value: T }
+    | { status: 'queued'; localId: string }; // stored on the device, sent exactly once later
+
+interface ObstaclesModule {
+    /** Active obstacles from the server, merged with ones already known and with the courier's queued ones. */
+    search(area: SearchArea, options?: { kinds?: ObstacleKind[] }): Promise<Obstacle[]>;
+    create(input: CreateObstacleRequest): Promise<WriteResult<Obstacle>>;
+    vote(id: string, vote: ObstacleVote): Promise<WriteResult<Obstacle>>;
+    remove(id: string): Promise<WriteResult<void>>;
+    /** The courier's writes that have not reached the server yet, for drawing them on the map. */
+    readonly pending: ReadableStore<PendingObstacle[]>;
+}
+```
+
+### Entrances
+
+```ts
+interface EntrancesModule {
+    near(point: LngLat, radiusM?: number): Promise<Entrance[]>; // radius up to 200 m
+    create(input: CreateEntranceRequest): Promise<WriteResult<Entrance>>;
+    remove(id: string): Promise<void>;
+}
+```
+
+### Routes
+
+```ts
+interface RoutesModule {
+    build(request: RouteRequest): Promise<RoutePlan>;
+    /**
+     * Builds a route and keeps it fresh: asks the server every 25 s, when the app returns to the
+     * foreground and right after the courier writes an obstacle. A lost connection keeps the last route.
+     */
+    watch(options: {
+        to: LngLat;
+        /** Read on every check, so the route follows the courier. */
+        from: () => LngLat | null;
+        useEntrance?: boolean; // default true
+    }): RouteWatcher;
+}
+
+interface RouteWatcher {
+    readonly state: ReadableStore<RouteState>;
+    checkNow(): Promise<void>;
+    /** Hides the "route changed" notice. */
+    dismissNotice(): void;
+    stop(): void;
+}
+
+interface RouteState {
+    status: 'loading' | 'ready' | 'error';
+    plan: RoutePlan | null;
+    error: AssuredError | null;
+    /** Why the route changed since the courier last saw it, e.g. a new closed arch. */
+    notice: RouteChangeReason[] | null;
+    /** True while a slow check is running, for an "updating" indicator. */
+    isUpdating: boolean;
+}
+```
+
+### Addresses
+
+```ts
+interface AddressesModule {
+    search(query: string, options?: { near?: LngLat; signal?: AbortSignal }): Promise<AddressSuggestion[]>;
+}
+```
+
+### Deliveries (tracking)
+
+Measures the time from entering the address zone (300 m) to the door. Points are recorded only during a delivery and only inside the zone.
+
+```ts
+interface DeliveriesModule {
+    /** Asks nothing itself: the host shows consent and requests the permission first. */
+    start(input: { destination: LngLat; label?: string }): Promise<StartDeliveryResult>;
+    /** The courier is at the door. Finishes the delivery and stops location updates. */
+    markDoorReached(): Promise<void>;
+    cancel(): Promise<void>;
+    /** Removes a finished delivery from `current`. */
+    dismiss(): Promise<void>;
+    readonly current: ReadableStore<Delivery | null>;
+    /**
+     * Entry point for location samples. The platform's background task calls it,
+     * possibly while the app is not running, so it must work without any UI.
+     */
+    processLocations(samples: LocationSample[]): Promise<void>;
+    /** Restarts location updates after an app restart if a delivery is active. */
+    resume(): Promise<void>;
+}
+
+type StartDeliveryResult =
+    | { status: 'started'; delivery: Delivery }
+    | { status: 'already_active'; delivery: Delivery }
+    | { status: 'permission_denied' }
+    | { status: 'unsupported' }; // the platform has no background location
+
+interface Delivery {
+    id: string;
+    status: 'active' | 'completed' | 'cancelled';
+    destination: LngLat;
+    label: string | null;
+    startedAt: string;
+    arrivedAt: string | null;  // entered the zone
+    doorAt: string | null;
+    finishedAt: string | null;
+    /** Seconds from entering the zone to the door, once both are known. */
+    lastMetersSeconds: number | null;
+    /** Events and points not on the server yet. */
+    unsent: { events: number; points: number };
+}
+
+interface LocationSample {
+    longitude: number;
+    latitude: number;
+    accuracyM: number | null;
+    recordedAt: string; // ISO 8601
+}
+```
+
+Behaviour carried over from the MVP: samples worse than 65 m accuracy or outside the zone are dropped, points go to the server in batches of up to 200, a delivery left open for 12 hours is cancelled automatically.
+
+### Sync
+
+```ts
+interface SyncModule {
+    /** Sends queued obstacle writes, delivery events and track points now. Safe to call often. */
+    flush(): Promise<void>;
+    readonly status: ReadableStore<SyncStatus>;
+    /** Drops everything stored for this courier. Call on sign-out. */
+    clear(): Promise<void>;
+}
+
+interface SyncStatus {
+    pendingWrites: number;
+    pendingTrackPoints: number;
+    lastSyncedAt: string | null;
+    /** The last permanent failure, e.g. a write the server rejected. Transient failures are retried silently. */
+    lastError: AssuredError | null;
+}
+```
+
+The SDK flushes on its own: on a timer (20 s), when the network returns and when the app comes to the foreground.
+
+### Errors
+
+Every API error body is `{ code, message, issues? }` (`ApiErrorResponse` in `@app/contracts`). A few codes add fields of their own, listed in the table. The SDK turns the body into:
+
+```ts
+class AssuredError extends Error {
+    readonly status: number | null; // null when there was no response
+    readonly code: string;          // stable, see the table
+    readonly issues?: ApiErrorIssue[];
+    /** Fields a code adds, e.g. `{ obstacleIds }` for ROUTE_BLOCKED. Empty otherwise. */
+    readonly details: Record<string, unknown>;
+}
+
+function isNetworkError(error: unknown): boolean;   // offline, dropped connection, timeout
+function isTransientError(error: unknown): boolean; // worth retrying: network, 5xx, 408, 429, IDEMPOTENCY_IN_PROGRESS
+```
+
+Codes are stable within API `/v1`; messages are for people and may change.
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `NETWORK_ERROR` | — | No response: offline, dropped connection, timeout (SDK only) |
+| `VALIDATION_FAILED` | 400 | Request does not match the contract; `issues` lists the fields |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | A write was sent without `Idempotency-Key` |
+| `UNAUTHORIZED` | 401 | Missing, invalid or expired access token |
+| `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`, `USER_NOT_FOUND` | 401 | Our app's own sign-in only |
+| `FORBIDDEN` | 403 | The courier may not do this, e.g. remove someone else's obstacle |
+| `NOT_FOUND`, `OBSTACLE_NOT_FOUND`, `ENTRANCE_NOT_FOUND`, `VISIT_NOT_FOUND` | 404 | Unknown resource |
+| `ROUTE_NOT_FOUND` | 404 | No walking path between the points, or they are outside the map area |
+| `EMAIL_ALREADY_IN_USE` | 409 | Our app's own registration only |
+| `VISIT_ID_TAKEN` | 409 | The delivery id belongs to another courier |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | The same write is still being processed; retry later |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | The key was used for a different request |
+| `INVALID_OBSTACLE_GEOMETRY` | 422 | Obstacle shape invalid or too large |
+| `ROUTE_BLOCKED` | 422 | A path exists only through active obstacles; `obstacleIds` lists them |
+| `ROUTE_TOO_LONG` | 422 | Start and destination are more than 15 km apart |
+| `ROUTING_UNAVAILABLE` | 503 | The router is down; retry later |
+| `INTERNAL_ERROR` | 500 | Unexpected server error |
+
+The HTTP status for each domain code follows `domain-error-http.mapper.ts`; the OpenAPI spec (`apps/api/openapi.json`) is the reference for request and response shapes.
+
+## `sdk-react-native`
+
+### Setup
+
+```ts
+// index.ts of the host app: must run at module load, before any screen,
+// because the system may start the app in the background only to deliver locations.
+import { createReactNativeAdapters, defineAssuredBackgroundTask } from '@assuredd/sdk-react-native';
+
+export const adapters = createReactNativeAdapters();
+defineAssuredBackgroundTask(() => getClient()); // the host's current client, or null when signed out
+```
+
+```jsonc
+// app.config: permissions, permission texts and background modes
+{
+    "plugins": [
+        ["@assuredd/sdk-react-native", {
+            "locationAlwaysPermission": "…shown to the courier…",
+            "locationWhenInUsePermission": "…"
+        }]
+    ]
+}
+```
+
+Adapters: `storage` on `expo-file-system` (atomic write through a temporary file), `location` on `expo-location` + `expo-task-manager` with an Android foreground-service notification, `network` from app state and request outcomes.
+
+### Provider and hooks
+
+```tsx
+<AssuredProvider client={client} theme={theme} strings={strings}>
+    <CourierScreens />
+</AssuredProvider>
+```
+
+| Hook | Returns |
+| --- | --- |
+| `useAssuredClient()` | The client from the provider |
+| `useObstacles(area, { kinds })` | `{ obstacles, pending, isLoading, error, refetch }` |
+| `useObstacleActions()` | `{ create, vote, remove }`, each resolves to a `WriteResult` |
+| `useRoute({ to, from })` | `RouteState` plus `{ checkNow, dismissNotice }`; stops the watcher on unmount |
+| `useAddressSearch(query, { near })` | `{ results, isLoading, error }`, debounced |
+| `useCurrentDelivery()` | `Delivery \| null` plus `{ start, markDoorReached, cancel, dismiss }` |
+| `useSyncStatus()` | `SyncStatus` |
+
+### Components
+
+| Component | What it does |
+| --- | --- |
+| `AssuredMap` | Map with the courier's position, zoom controls and slots for layers |
+| `ObstacleLayer`, `RouteLayer`, `ObstacleDraftLayer` | Layers inside `AssuredMap` |
+| `ObstacleCard`, `PendingObstacleCard` | Details and voting for a tapped obstacle |
+| `ObstacleDraftPanel`, `AddObstacleButton` | Adding an obstacle in 2-3 taps |
+| `RouteSummary` | Distance, time, "updating" and "route changed" notices |
+| `DeliveryPanel` | Start delivery, "I'm at the door", cancel, result |
+| `SyncBanner` | Shows queued writes while offline |
+
+The map engine is decided in stage 4 (MapLibre proposed); component props do not depend on it.
+
+### Theming and strings
+
+`theme` overrides colours, radii and fonts. `strings` overrides any text; English and Ukrainian are built in. The SDK does not use the host's i18next instance.
+
+## Versioning
+
+- The SDK follows semver. A breaking change to anything in this document is a major version.
+- SDK 1.x talks to API `/v1`. Inside `/v1` the server only adds: new endpoints, new optional fields, new error codes. Clients must ignore unknown fields and treat unknown codes by HTTP status.
+- A breaking API change goes to `/v2`, and `/v1` stays for an announced overlap period.
+- The committed `apps/api/openapi.json` is checked in CI, so every API change shows up in review.
+
+## Where today's code goes
+
+Mapping of `apps/mobile/src` for stages 2, 4 and 5. Paths are relative to `apps/mobile/src`.
+
+### To `sdk-core`
+
+| Today | Becomes |
+| --- | --- |
+| `shared/api/http.ts`, `errors.ts` | HTTP client, `AssuredError`, `isNetworkError`, `isTransientError` |
+| `shared/api/authorized-request.ts` | Token handling over `TokenProvider` |
+| `shared/lib/idempotency-key.ts`, `uuid.ts`, `geo.ts` | Internal helpers |
+| `entities/obstacle/api/obstacle.api.ts`, `lib/*` (except `obstacle-style.ts`) | `obstacles` module |
+| `entities/obstacle/model/flush-queue.ts`, `offline-queue.store.ts`, `known-obstacles.store.ts` | Offline queue and known obstacles on `KeyValueStorage` instead of zustand |
+| `entities/route/api/route.api.ts`, logic of `entities/route/model/use-route.ts` | `routes` module and `RouteWatcher` |
+| `features/route/api/address.api.ts` | `addresses` module |
+| `features/tracking/api/visit.api.ts`, `lib/tracking-logic.ts` | `deliveries` module |
+| `features/tracking/model/track-sync.ts`, `tracking-processor.ts`, `tracking-state.ts` | `deliveries` and `sync`; state through `KeyValueStorage` |
+| `features/tracking/model/tracking-controller.ts` | `deliveries` module; `expo-location` calls move behind `LocationUpdates` |
+
+### To `sdk-react-native`
+
+| Today | Becomes |
+| --- | --- |
+| `shared/lib/file-storage.ts` | `storage` adapter |
+| `features/tracking/lib/location-updates.ts`, `background-task.ts` | `location` adapter, `defineAssuredBackgroundTask` |
+| `features/tracking/model/use-tracking.ts`, `entities/route/model/use-route.ts`, `entities/obstacle/model/use-obstacles.ts`, `use-offline-sync.ts` | Hooks over `sdk-core` stores, without TanStack Query |
+| `features/map/ui/*`, `features/map/model/use-location-permission.ts`, `shared/lib/use-device-location.ts` | `AssuredMap` |
+| `features/obstacles/ui/*`, `entities/obstacle/lib/obstacle-style.ts` | Obstacle layer, cards, sync banner |
+| `features/obstacle-create/*` | Draft layer, panel and button |
+| `features/route/ui/RouteLayer.tsx`, `RouteSummary.tsx`, `features/route/lib/format.ts`, `shared/lib/format-age.ts` | Route layer and summary; formatting moves to SDK strings |
+| `features/tracking/ui/DeliveryPanel.tsx` | `DeliveryPanel` |
+| `shared/lib/use-debounced-value.ts` | Internal helper of `useAddressSearch`; the app keeps its copy for the registration form |
+| Tracking parts of `app.config.ts` | Config plugin |
+
+### Stays in `apps/mobile`
+
+| Today | Why |
+| --- | --- |
+| `app/*` | Screens and navigation are the host's |
+| `features/auth/*`, `entities/session/*`, `shared/api/token-storage.ts`, `refresh.ts` | Our own sign-in; becomes our `TokenProvider` |
+| `features/tracking/model/tracking-consent.ts` | Consent to tracking is the host app's responsibility |
+| `shared/lib/city-search.ts`, `ukraine-cities.ts`, `address-point.ts`, `address-suggest.ts`, `geocode.ts`, `validation-messages.ts` | Registration form only |
+| `features/route/ui/AddressSearchBar.tsx`, `features/route/model/use-address-search.ts` | Screen-specific; built on `useAddressSearch` |
+| `features/map/lib/ukraine.ts`, `mapbox.ts` | App configuration passed to `AssuredMap` |
+| `shared/config/env.ts`, `shared/i18n/*`, `shared/ui/*` | App build variants, translations and design system |
+| `shared/api/mutation-keys.ts` | TanStack Query detail of our app |
+
+## Open points
+
+- **Courier authorization** (plan, decision 1) shapes stage 3. `TokenProvider` works for both our app and a client's app, so stage 2 does not wait for it.
+- **Consent.** Today our app asks for tracking consent before the first delivery. The SDK leaves consent to the host app; the integration guide must say so.
+- **Map engine** (plan, decision 3) does not change component props, only the adapter inside.

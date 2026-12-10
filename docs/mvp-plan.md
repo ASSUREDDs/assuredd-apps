@@ -75,7 +75,7 @@ Any external router knows streets but not courtyards, arches or entrances. The M
 ## Decisions
 
 1. **PostGIS.** The database image moves from `postgres:17-alpine` to `imresamu/postgis:17-3.5-alpine` (same Alpine base, so the existing data volume stays compatible). `imresamu/postgis` is the community multi-arch build of the official PostGIS image; `postgis/postgis` has no arm64 Alpine build, which breaks Apple Silicon machines.
-2. **Router.** Valhalla behind `RouteProvider`.
+2. **Router.** Valhalla behind `RouteProvider`. In the target design the own C++ core takes this place and TomTom is a temporary fallback for demos, both behind the same interface (see [Target design vs current code](../README.md#target-design-vs-current-code)).
 3. **Map.** Stay on Mapbox (`@rnmapbox/maps`) for the MVP since offline maps are out of scope. The move to MapLibre and PMTiles is deferred.
 4. **Geocoder.** Photon (OSM) behind a `Geocoder` interface, public server for development and a self-hosted one later. TomTom Search is the drop-in alternative if a key is available.
 5. **Multi-tenancy.** `tenant_id` on every domain table from the start. Row-level security can follow, the column cannot be added late.
