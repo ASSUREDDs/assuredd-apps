@@ -1,4 +1,5 @@
 import { createZodDto } from 'nestjs-zod';
-import { RefreshRequestSchema } from '@app/contracts';
+import { RefreshRequestSchema, RefreshResponseSchema } from '@app/contracts';
 
 export class RefreshDto extends createZodDto(RefreshRequestSchema) {}
+export class RefreshResponseDto extends createZodDto(RefreshResponseSchema) {}

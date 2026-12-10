@@ -1,4 +1,6 @@
+import { API_BASE_PATH } from '@app/contracts';
 import { z } from 'zod';
+
 import { API_URL } from '../config/env';
 import { ApiError } from './errors';
 
@@ -32,7 +34,7 @@ export async function request<T extends z.ZodType>(
 ): Promise<z.infer<T>> {
     const { accessToken, headers, timeoutMs = REQUEST_TIMEOUT_MS, ...rest } = init ?? {};
 
-    const res = await fetchWithTimeout(`${API_URL}${path}`, {
+    const res = await fetchWithTimeout(`${API_URL}${API_BASE_PATH}${path}`, {
         ...rest,
         headers: {
             'Content-Type': 'application/json',
