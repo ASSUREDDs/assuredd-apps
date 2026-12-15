@@ -72,7 +72,8 @@ Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41]
 - [ ] Obstacles and known obstacles, addresses, entrances.
 - [ ] Route build and route watcher. Today the logic lives in the `useRoute` React hook and has to become a plain class.
 - [ ] Tracking: point selection, batches, sync, delivery state.
-- [ ] Unit tests. The repository has no test runner yet (`"test": "echo skip"`); the verification scripts used during the MVP become real tests.
+- [x] Test runner: Vitest in `sdk-core`, run by `pnpm turbo test` in CI ([#42](https://github.com/ASSUREDDs/assuredd-apps/issues/42)).
+- [ ] Unit tests for every module. Each module task brings its tests; the verification scripts used during the MVP become real tests.
 
 ### Stage 3. Client authorization on the server (about 1 week)
 
