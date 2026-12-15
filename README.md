@@ -113,7 +113,7 @@ The whole point of this setup is the shared contracts package. API request and r
 
 ## About the project
 
-**ASSURED** is an enterprise B2B SaaS module for last-mile micro-navigation. It removes blind spots in residential blocks, courtyards and gated areas by mining passive courier tracks and building geospatial graphs from them (*Passive Trajectory Mining*).
+**Assuredd** is an enterprise B2B SaaS module for last-mile micro-navigation. It removes blind spots in residential blocks, courtyards and gated areas by mining passive courier tracks and building geospatial graphs from them (*Passive Trajectory Mining*).
 
 - **Mission:** make on-foot and micromobility delivery in dense cities predictable and free of obstacles.
 - **Vision:** become the standard for micro-navigation data for commercial fleets in CEE and the US.
@@ -1556,10 +1556,10 @@ Why each piece is there:
 To check an image, compare its packages with the lockfile and the spec it exports with the committed one. When the image is right, the first prints `not in the lockfile: 0` and the second prints nothing:
 
 ```bash
-docker build -t assured-api .
+docker build -t assuredd-api .
 docker run --rm -v "$PWD/scripts/docker/check-image-versions.cjs:/check.cjs:ro" -v "$PWD/pnpm-lock.yaml:/lock.yaml:ro" \
-  --entrypoint node assured-api /check.cjs /lock.yaml /app
-docker run --rm --user root --entrypoint sh assured-api \
+  --entrypoint node assuredd-api /check.cjs /lock.yaml /app
+docker run --rm --user root --entrypoint sh assuredd-api \
   -c 'node dist/openapi-export >/dev/null && cat openapi.json' | cmp - apps/api/openapi.json
 ```
 

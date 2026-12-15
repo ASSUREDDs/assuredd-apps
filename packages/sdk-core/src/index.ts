@@ -1,6 +1,8 @@
 export type { TokenProvider } from './auth';
-export type { AssuredClient, AssuredClientOptions } from './client';
-export { createAssuredClient } from './client';
+export type { AssureddClient, AssureddClientOptions } from './client';
+export { createAssureddClient } from './client';
+export type { AssureddErrorInit } from './errors';
+export { AssureddError, isNetworkError, isTransientError } from './errors';
 export type {
     KeyValueStorage,
     LocationMode,

@@ -979,8 +979,8 @@
     }
   },
   "info": {
-    "title": "ASSURED API",
-    "description": "ASSURED last-meter navigation API.\n\nErrors always have the body `{ code, message, issues? }`. `code` is stable; `message` may change.\nWrites marked with the `Idempotency-Key` header are safe to retry with the same key.",
+    "title": "Assuredd API",
+    "description": "Assuredd last-meter navigation API.\n\nErrors always have the body `{ code, message, issues? }`. `code` is stable; `message` may change.\nWrites marked with the `Idempotency-Key` header are safe to retry with the same key.",
     "version": "1",
     "contact": {}
   },

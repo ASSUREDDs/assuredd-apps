@@ -1,0 +1,178 @@
+import { API_BASE_PATH, ApiErrorResponseSchema } from '@app/contracts';
+import type { z } from 'zod';
+
+import type { ClientContext } from './client';
+import { AssureddError, INVALID_RESPONSE, NETWORK_ERROR, UNAUTHORIZED } from './errors';
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export type QueryValue = string | number | boolean | null | undefined;
+
+export interface HttpRequest<T extends z.ZodType> {
+    method: HttpMethod;
+    path: string;
+    schema: T;
+    query?: Record<string, QueryValue>;
+    body?: unknown;
+    idempotencyKey?: string;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+}
+
+export interface HttpClient {
+    request<T extends z.ZodType>(request: HttpRequest<T>): Promise<z.infer<T>>;
+}
+
+type Fetch = typeof fetch;
+
+const STATUS_CODES: Partial<Record<number, string>> = {
+    400: 'BAD_REQUEST',
+    401: 'UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    405: 'METHOD_NOT_ALLOWED',
+    408: 'REQUEST_TIMEOUT',
+    409: 'CONFLICT',
+    413: 'PAYLOAD_TOO_LARGE',
+    415: 'UNSUPPORTED_MEDIA_TYPE',
+    422: 'UNPROCESSABLE_ENTITY',
+    429: 'TOO_MANY_REQUESTS',
+};
+
+function codeForStatus(status: number): string {
+    return STATUS_CODES[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'HTTP_ERROR');
+}
+
+function buildQuery(query: Record<string, QueryValue> | undefined): string {
+    if (!query) return '';
+    const parts = Object.entries(query)
+        .filter(([, value]) => value !== undefined && value !== null)
+        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+    return parts.length ? `?${parts.join('&')}` : '';
+}
+
+function parseJson(text: string): unknown {
+    if (text === '') return null;
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
+}
+
+function errorFromResponse(status: number, body: unknown): AssureddError {
+    const parsed = ApiErrorResponseSchema.safeParse(body);
+    if (!parsed.success) {
+        return new AssureddError({ status, code: codeForStatus(status), message: `Request failed with status ${status}` });
+    }
+    const { code, message, issues, ...details } = parsed.data;
+    return new AssureddError({ status, code, message, issues, details });
+}
+
+function abortError(signal: AbortSignal): unknown {
+    if (signal.reason !== undefined) return signal.reason;
+    const error = new Error('The operation was aborted');
+    error.name = 'AbortError';
+    return error;
+}
+
+export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): HttpClient {
+    let refreshing: Promise<string | null> | null = null;
+
+    const refreshOnce = (): Promise<string | null> => {
+        const refresh = context.auth.refreshAccessToken;
+        if (!refresh) return Promise.resolve(null);
+        if (!refreshing) {
+            refreshing = Promise.resolve()
+                .then(() => refresh.call(context.auth))
+                .catch((cause: unknown) => {
+                    if (cause instanceof AssureddError) throw cause;
+                    throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'Refreshing the access token failed', cause });
+                })
+                .finally(() => {
+                    refreshing = null;
+                });
+        }
+        return refreshing;
+    };
+
+    const send = async <T extends z.ZodType>(request: HttpRequest<T>, token: string): Promise<z.infer<T>> => {
+        const doFetch = fetchImpl ?? globalThis.fetch;
+        const controller = new AbortController();
+        const external = request.signal;
+        let timedOut = false;
+        if (external?.aborted) throw abortError(external);
+        const abortFromOutside = () => controller.abort(external?.reason);
+        external?.addEventListener('abort', abortFromOutside);
+        const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, request.timeoutMs ?? context.requestTimeoutMs);
+
+        const headers: Record<string, string> = { Accept: 'application/json', Authorization: `Bearer ${token}` };
+        if (request.body !== undefined) headers['Content-Type'] = 'application/json';
+        if (request.idempotencyKey) headers['Idempotency-Key'] = request.idempotencyKey;
+
+        let status: number;
+        let ok: boolean;
+        let text: string;
+        try {
+            const response = await doFetch(`${context.baseUrl}${API_BASE_PATH}${request.path}${buildQuery(request.query)}`, {
+                method: request.method,
+                headers,
+                body: request.body === undefined ? undefined : JSON.stringify(request.body),
+                signal: controller.signal,
+            });
+            status = response.status;
+            ok = response.ok;
+            text = response.status === 204 ? '' : await response.text();
+        } catch (cause) {
+            if (external?.aborted && !timedOut) throw abortError(external);
+            throw new AssureddError({
+                status: null,
+                code: NETWORK_ERROR,
+                message: timedOut ? 'The request timed out' : 'Network request failed',
+                cause,
+            });
+        } finally {
+            clearTimeout(timer);
+            external?.removeEventListener('abort', abortFromOutside);
+        }
+
+        const body = parseJson(text);
+        if (!ok) throw errorFromResponse(status, body);
+
+        const parsed = body === undefined ? null : request.schema.safeParse(body);
+        if (!parsed?.success) {
+            throw new AssureddError({
+                status,
+                code: INVALID_RESPONSE,
+                message: `The response to ${request.method} ${request.path} does not match the contract`,
+                issues: parsed?.error.issues.map((issue) => ({
+                    path: issue.path.filter((key): key is string | number => typeof key !== 'symbol'),
+                    code: issue.code,
+                    message: issue.message,
+                })),
+            });
+        }
+        return parsed.data;
+    };
+
+    return {
+        async request(request) {
+            let token = await context.auth.getAccessToken();
+            if (!token) {
+                token = await refreshOnce();
+                if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
+            }
+            try {
+                return await send(request, token);
+            } catch (error) {
+                if (!(error instanceof AssureddError && error.status === 401)) throw error;
+                const fresh = await refreshOnce();
+                if (!fresh) throw error;
+                return send(request, fresh);
+            }
+        },
+    };
+}

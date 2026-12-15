@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createAssuredClient, createClientContext, DEFAULT_REQUEST_TIMEOUT_MS } from './client';
+import { createAssureddClient, createClientContext, DEFAULT_REQUEST_TIMEOUT_MS } from './client';
 import { createTestSetup } from './testing';
 
 describe('createClientContext', () => {
@@ -33,7 +33,7 @@ describe('createClientContext', () => {
         ['https://api.test/', 'https://api.test'],
         ['  https://api.test///  ', 'https://api.test'],
         ['http://localhost:3550', 'http://localhost:3550'],
-        ['https://example.com/assured', 'https://example.com/assured'],
+        ['https://example.com/assuredd', 'https://example.com/assuredd'],
     ])('normalizes baseUrl %j', (baseUrl, expected) => {
         const { options } = createTestSetup({ baseUrl });
         expect(createClientContext(options).baseUrl).toBe(expected);
@@ -94,10 +94,10 @@ describe('createClientContext', () => {
     });
 });
 
-describe('createAssuredClient', () => {
+describe('createAssureddClient', () => {
     it('creates a client that can be destroyed more than once', () => {
         const { options } = createTestSetup();
-        const client = createAssuredClient(options);
+        const client = createAssureddClient(options);
 
         expect(() => {
             client.destroy();
@@ -107,6 +107,6 @@ describe('createAssuredClient', () => {
 
     it('validates the options', () => {
         const { options } = createTestSetup({ baseUrl: 'https://api.test/v1' });
-        expect(() => createAssuredClient(options)).toThrow(/version/);
+        expect(() => createAssureddClient(options)).toThrow(/version/);
     });
 });

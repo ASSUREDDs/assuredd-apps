@@ -10,7 +10,7 @@ export function configureApiPrefix(app: INestApplication): void {
 }
 
 const DESCRIPTION = [
-    'ASSURED last-meter navigation API.',
+    'Assuredd last-meter navigation API.',
     '',
     'Errors always have the body `{ code, message, issues? }`. `code` is stable; `message` may change.',
     'Writes marked with the `Idempotency-Key` header are safe to retry with the same key.',
@@ -19,7 +19,7 @@ const DESCRIPTION = [
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     const config = new DocumentBuilder()
         .setOpenAPIVersion('3.1.0')
-        .setTitle('ASSURED API')
+        .setTitle('Assuredd API')
         .setDescription(DESCRIPTION)
         .setVersion('1')
         .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })

@@ -1,5 +1,5 @@
 import type { TokenProvider } from '../auth';
-import type { AssuredClientOptions } from '../client';
+import type { AssureddClientOptions } from '../client';
 import { createFakeClock, type FakeClock } from './fake-clock';
 import { createFakeLocation, type FakeLocation } from './fake-location';
 import { createFakeNetwork, type FakeNetwork } from './fake-network';
@@ -11,7 +11,7 @@ export { createFakeNetwork, type FakeNetwork } from './fake-network';
 export { createMemoryStorage, type MemoryStorage } from './memory-storage';
 
 export interface TestSetup {
-    options: AssuredClientOptions;
+    options: AssureddClientOptions;
     storage: MemoryStorage;
     clock: FakeClock;
     location: FakeLocation;
@@ -19,7 +19,7 @@ export interface TestSetup {
     auth: TokenProvider & { token: string | null };
 }
 
-export function createTestSetup(overrides: Partial<AssuredClientOptions> = {}): TestSetup {
+export function createTestSetup(overrides: Partial<AssureddClientOptions> = {}): TestSetup {
     const storage = createMemoryStorage();
     const clock = createFakeClock();
     const location = createFakeLocation();

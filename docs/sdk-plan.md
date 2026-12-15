@@ -2,7 +2,7 @@
 
 ## Goal
 
-Let clients (Q-commerce operators, dark stores, e-commerce retailers) embed ASSURED navigation into their own courier apps. The first deliverable is a TypeScript SDK for React Native:
+Let clients (Q-commerce operators, dark stores, e-commerce retailers) embed Assuredd navigation into their own courier apps. The first deliverable is a TypeScript SDK for React Native:
 
 - `sdk-core`: pure TypeScript. Server calls, offline queue, route watching, tracking logic.
 - `sdk-react-native`: platform adapters, hooks, map and ready-made components.
