@@ -58,13 +58,15 @@ Findings along the way:
 
 Issue: [#16](https://github.com/ASSUREDDs/assuredd-apps/issues/16). Tasks: [#36](https://github.com/ASSUREDDs/assuredd-apps/issues/36)–[#40](https://github.com/ASSUREDDs/assuredd-apps/issues/40).
 
-Background tracking was tested only against the real API with stubbed native modules. It has to work on real iOS and Android devices before it is packaged, otherwise the SDK freezes unverified behaviour. Best done in parallel with stage 2.
+Background tracking was tested only against the real API with stubbed native modules. It has to work on real iOS and Android devices before it is packaged, otherwise the SDK freezes unverified behaviour.
+
+The test runs outdoors on mobile data, so it needs release builds against an API reachable from the internet. Dev builds work only next to the developer's laptop. It therefore waits for the staging environment on Oracle Cloud ([#83](https://github.com/ASSUREDDs/assuredd-apps/issues/83)); only stage 4 depends on it.
 
 ### Stage 2. `sdk-core` (1-1.5 weeks)
 
 Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41](https://github.com/ASSUREDDs/assuredd-apps/issues/41)–[#52](https://github.com/ASSUREDDs/assuredd-apps/issues/52).
 
-- [ ] Package, build and lint boundaries.
+- [x] Package, build and lint boundaries (`packages/sdk-core`, [#41](https://github.com/ASSUREDDs/assuredd-apps/issues/41)).
 - [ ] HTTP client: timeouts, `/v1`, error model, token provider.
 - [ ] Idempotency keys, offline write queue and flush.
 - [ ] Obstacles and known obstacles, addresses, entrances.

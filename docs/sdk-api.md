@@ -24,7 +24,7 @@ sdk-react-native          adapters, background task, config plugin, hooks, compo
 host app                  apps/mobile or a client's courier app
 ```
 
-Working names. The published names and npm scope are decided in stage 6, proposed `@assuredd/sdk-core` and `@assuredd/sdk-react-native`.
+Working names. Inside the monorepo the packages are `@app/sdk-core` (`packages/sdk-core`) and `@app/sdk-react-native`. The published names and npm scope are decided in stage 6, proposed `@assuredd/sdk-core` and `@assuredd/sdk-react-native`.
 
 ## `sdk-core`
 

@@ -301,13 +301,14 @@ assuredd-apps/
         index.ts
       package.json
       tsconfig.json
+    sdk-core/               SDK core: plain TypeScript, no React Native or Expo (lint enforces it)
 
   apps/
     api/                    NestJS backend
     mobile/                 Expo app
 ```
 
-Everything the two apps share lives in `packages/`. Anything that belongs to only one of them stays inside its app.
+Everything the two apps share lives in `packages/`. Anything that belongs to only one of them stays inside its app. The SDK packages are described in [docs/sdk-api.md](docs/sdk-api.md) and planned in [docs/sdk-plan.md](docs/sdk-plan.md).
 
 ---
 
