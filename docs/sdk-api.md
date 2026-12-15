@@ -65,6 +65,8 @@ interface AssuredClient {
 
 One client per signed-in courier. On sign-out the host calls `client.sync.clear()` and `destroy()`.
 
+`createAssuredClient` throws a `TypeError` for invalid options: a `baseUrl` that is not an http(s) origin or that already ends with `/v1`, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, or a timeout that is not a positive number. Without `logger` the SDK writes warnings and errors to `console` with an `[assured]` prefix.
+
 ### Authorization
 
 ```ts
@@ -94,7 +96,7 @@ interface PlatformAdapters {
     network?: NetworkMonitor;
     /** Optional, for tests. Defaults to the system clock. */
     clock?: () => Date;
-    /** Optional. Defaults to `crypto.randomUUID`. */
+    /** Optional. Defaults to `crypto.randomUUID` when the runtime has it, otherwise a random v4 UUID (Hermes has no `crypto.randomUUID`). */
     randomUUID?: () => string;
 }
 
@@ -107,11 +109,13 @@ interface KeyValueStorage {
 
 type LocationMode = 'approach' | 'near';
 
+type LocationPermission = 'always' | 'while_using' | 'denied';
+
 interface LocationUpdates {
     /** `approach`: coarse and battery-friendly. `near`: precise, inside the address zone. */
     start(mode: LocationMode): Promise<void>;
     stop(): Promise<void>;
-    permission(): Promise<'always' | 'while_using' | 'denied'>;
+    permission(): Promise<LocationPermission>;
 }
 
 interface NetworkMonitor {

@@ -1,0 +1,110 @@
+import { API_BASE_PATH } from '@app/contracts';
+
+import type { TokenProvider } from './auth';
+import type { KeyValueStorage, LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
+import { defaultRandomUUID } from './uuid';
+
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
+export interface AssuredClientOptions {
+    baseUrl: string;
+    auth: TokenProvider;
+    platform: PlatformAdapters;
+    requestTimeoutMs?: number;
+    logger?: Logger;
+}
+
+export interface AssuredClient {
+    destroy(): void;
+}
+
+export interface ClientContext {
+    readonly baseUrl: string;
+    readonly auth: TokenProvider;
+    readonly storage: KeyValueStorage;
+    readonly location?: LocationUpdates;
+    readonly network?: NetworkMonitor;
+    readonly clock: () => Date;
+    readonly randomUUID: () => string;
+    readonly requestTimeoutMs: number;
+    readonly logger: Logger;
+    readonly destroyed: boolean;
+    onDestroy(cleanup: () => void): void;
+    destroy(): void;
+}
+
+const consoleLogger: Logger = {
+    warn: (message, details) => console.warn(`[assured] ${message}`, ...(details === undefined ? [] : [details])),
+    error: (message, details) => console.error(`[assured] ${message}`, ...(details === undefined ? [] : [details])),
+};
+
+function normalizeBaseUrl(baseUrl: string): string {
+    const trimmed = typeof baseUrl === 'string' ? baseUrl.trim().replace(/\/+$/, '') : '';
+    if (!/^https?:\/\/[^/\s?#]+(\/[^\s?#]*)?$/.test(trimmed)) {
+        throw new TypeError(`baseUrl must be an http(s) origin, got "${String(baseUrl)}"`);
+    }
+    if (trimmed.endsWith(API_BASE_PATH)) {
+        throw new TypeError(`baseUrl must not include the API version: the SDK adds ${API_BASE_PATH} itself`);
+    }
+    return trimmed;
+}
+
+export function createClientContext(options: AssuredClientOptions): ClientContext {
+    const baseUrl = normalizeBaseUrl(options.baseUrl);
+    if (typeof options.auth?.getAccessToken !== 'function') {
+        throw new TypeError('auth must implement getAccessToken()');
+    }
+    const platform = options.platform;
+    const storage = platform?.storage;
+    if (!storage || typeof storage.get !== 'function' || typeof storage.set !== 'function' || typeof storage.remove !== 'function') {
+        throw new TypeError('platform.storage must implement get, set and remove');
+    }
+    const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) {
+        throw new TypeError(`requestTimeoutMs must be a positive number, got ${requestTimeoutMs}`);
+    }
+
+    const cleanups: (() => void)[] = [];
+    let destroyed = false;
+    const logger = options.logger ?? consoleLogger;
+
+    return {
+        baseUrl,
+        auth: options.auth,
+        storage,
+        location: platform.location,
+        network: platform.network,
+        clock: platform.clock ?? (() => new Date()),
+        randomUUID: platform.randomUUID ?? defaultRandomUUID(),
+        requestTimeoutMs,
+        logger,
+        get destroyed() {
+            return destroyed;
+        },
+        onDestroy(cleanup) {
+            if (destroyed) {
+                cleanup();
+                return;
+            }
+            cleanups.push(cleanup);
+        },
+        destroy() {
+            if (destroyed) return;
+            destroyed = true;
+            for (const cleanup of cleanups.splice(0).reverse()) {
+                try {
+                    cleanup();
+                } catch (error) {
+                    logger.error('cleanup failed during destroy()', error);
+                }
+            }
+        },
+    };
+}
+
+export function createAssuredClient(options: AssuredClientOptions): AssuredClient {
+    const context = createClientContext(options);
+    return {
+        destroy: () => context.destroy(),
+    };
+}
