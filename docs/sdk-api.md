@@ -313,9 +313,14 @@ function isTransientError(error: unknown): boolean; // worth retrying: network, 
 
 Codes are stable within API `/v1`; messages are for people and may change.
 
+- `UNAUTHORIZED` with `status: null` means the SDK did not send the request: `getAccessToken()` returned null and the refresh gave nothing, or the refresh threw (the original error is in `cause`).
+- A request cancelled by the host through its `AbortSignal` rejects with the abort reason (an `AbortError`), not with `AssuredError`.
+- When an error response is not ours (for example an HTML page from a proxy), the code comes from the status: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR` for 5xx and so on.
+
 | Code | HTTP | Meaning |
 | --- | --- | --- |
 | `NETWORK_ERROR` | — | No response: offline, dropped connection, timeout (SDK only) |
+| `INVALID_RESPONSE` | 2xx | The response does not match the contract; `issues` lists the fields (SDK only) |
 | `VALIDATION_FAILED` | 400 | Request does not match the contract; `issues` lists the fields |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | A write was sent without `Idempotency-Key` |
 | `UNAUTHORIZED` | 401 | Missing, invalid or expired access token |

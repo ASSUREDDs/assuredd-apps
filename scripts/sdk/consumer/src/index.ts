@@ -1,6 +1,9 @@
 import {
     type AssuredClient,
+    AssuredError,
     createAssuredClient,
+    isNetworkError,
+    isTransientError,
     type KeyValueStorage,
     type LngLat,
     type Obstacle,
@@ -43,5 +46,8 @@ const point: LngLat = [24.03, 49.84];
 const kind: Obstacle['kind'] = 'incident';
 const store: ReadableStore<number> = { get: () => 1, subscribe: () => () => {} };
 check(point.length === 2 && kind === 'incident' && store.get() === 1, 'contract and public types are usable');
+
+const offline = new AssuredError({ status: null, code: 'NETWORK_ERROR', message: 'Network request failed' });
+check(offline instanceof Error && isNetworkError(offline) && isTransientError(offline), 'AssuredError and its helpers work');
 
 console.log('The packed SDK installs, compiles and runs in a clean project.');
