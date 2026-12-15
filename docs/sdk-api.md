@@ -31,9 +31,9 @@ Working names. Inside the monorepo the packages are `@app/sdk-core` (`packages/s
 ### Creating a client
 
 ```ts
-import { createAssuredClient } from '@assuredd/sdk-core';
+import { createAssureddClient } from '@assuredd/sdk-core';
 
-const client = createAssuredClient({
+const client = createAssureddClient({
     baseUrl: 'https://api.assuredd.com', // the SDK adds /v1 itself
     auth: tokenProvider,
     platform: adapters,
@@ -41,7 +41,7 @@ const client = createAssuredClient({
 ```
 
 ```ts
-interface AssuredClientOptions {
+interface AssureddClientOptions {
     /** Origin of the API, without the version path. */
     baseUrl: string;
     auth: TokenProvider;
@@ -51,7 +51,7 @@ interface AssuredClientOptions {
     logger?: Logger;
 }
 
-interface AssuredClient {
+interface AssureddClient {
     readonly obstacles: ObstaclesModule;
     readonly entrances: EntrancesModule;
     readonly routes: RoutesModule;
@@ -65,7 +65,7 @@ interface AssuredClient {
 
 One client per signed-in courier. On sign-out the host calls `client.sync.clear()` and `destroy()`.
 
-`createAssuredClient` throws a `TypeError` for invalid options: a `baseUrl` that is not an http(s) origin or that already ends with `/v1`, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, or a timeout that is not a positive number. Without `logger` the SDK writes warnings and errors to `console` with an `[assured]` prefix.
+`createAssureddClient` throws a `TypeError` for invalid options: a `baseUrl` that is not an http(s) origin or that already ends with `/v1`, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, or a timeout that is not a positive number. Without `logger` the SDK writes warnings and errors to `console` with an `[assuredd]` prefix.
 
 ### Authorization
 
@@ -202,7 +202,7 @@ interface RouteWatcher {
 interface RouteState {
     status: 'loading' | 'ready' | 'error';
     plan: RoutePlan | null;
-    error: AssuredError | null;
+    error: AssureddError | null;
     /** Why the route changed since the courier last saw it, e.g. a new closed arch. */
     notice: RouteChangeReason[] | null;
     /** True while a slow check is running, for an "updating" indicator. */
@@ -288,7 +288,7 @@ interface SyncStatus {
     pendingTrackPoints: number;
     lastSyncedAt: string | null;
     /** The last permanent failure, e.g. a write the server rejected. Transient failures are retried silently. */
-    lastError: AssuredError | null;
+    lastError: AssureddError | null;
 }
 ```
 
@@ -299,7 +299,7 @@ The SDK flushes on its own: on a timer (20 s), when the network returns and when
 Every API error body is `{ code, message, issues? }` (`ApiErrorResponse` in `@app/contracts`). A few codes add fields of their own, listed in the table. The SDK turns the body into:
 
 ```ts
-class AssuredError extends Error {
+class AssureddError extends Error {
     readonly status: number | null; // null when there was no response
     readonly code: string;          // stable, see the table
     readonly issues?: ApiErrorIssue[];
@@ -314,7 +314,7 @@ function isTransientError(error: unknown): boolean; // worth retrying: network, 
 Codes are stable within API `/v1`; messages are for people and may change.
 
 - `UNAUTHORIZED` with `status: null` means the SDK did not send the request: `getAccessToken()` returned null and the refresh gave nothing, or the refresh threw (the original error is in `cause`).
-- A request cancelled by the host through its `AbortSignal` rejects with the abort reason (an `AbortError`), not with `AssuredError`.
+- A request cancelled by the host through its `AbortSignal` rejects with the abort reason (an `AbortError`), not with `AssureddError`.
 - When an error response is not ours (for example an HTML page from a proxy), the code comes from the status: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR` for 5xx and so on.
 
 | Code | HTTP | Meaning |
@@ -347,10 +347,10 @@ The HTTP status for each domain code follows `domain-error-http.mapper.ts`; the 
 ```ts
 // index.ts of the host app: must run at module load, before any screen,
 // because the system may start the app in the background only to deliver locations.
-import { createReactNativeAdapters, defineAssuredBackgroundTask } from '@assuredd/sdk-react-native';
+import { createReactNativeAdapters, defineAssureddBackgroundTask } from '@assuredd/sdk-react-native';
 
 export const adapters = createReactNativeAdapters();
-defineAssuredBackgroundTask(() => getClient()); // the host's current client, or null when signed out
+defineAssureddBackgroundTask(() => getClient()); // the host's current client, or null when signed out
 ```
 
 ```jsonc
@@ -370,14 +370,14 @@ Adapters: `storage` on `expo-file-system` (atomic write through a temporary file
 ### Provider and hooks
 
 ```tsx
-<AssuredProvider client={client} theme={theme} strings={strings}>
+<AssureddProvider client={client} theme={theme} strings={strings}>
     <CourierScreens />
-</AssuredProvider>
+</AssureddProvider>
 ```
 
 | Hook | Returns |
 | --- | --- |
-| `useAssuredClient()` | The client from the provider |
+| `useAssureddClient()` | The client from the provider |
 | `useObstacles(area, { kinds })` | `{ obstacles, pending, isLoading, error, refetch }` |
 | `useObstacleActions()` | `{ create, vote, remove }`, each resolves to a `WriteResult` |
 | `useRoute({ to, from })` | `RouteState` plus `{ checkNow, dismissNotice }`; stops the watcher on unmount |
@@ -389,8 +389,8 @@ Adapters: `storage` on `expo-file-system` (atomic write through a temporary file
 
 | Component | What it does |
 | --- | --- |
-| `AssuredMap` | Map with the courier's position, zoom controls and slots for layers |
-| `ObstacleLayer`, `RouteLayer`, `ObstacleDraftLayer` | Layers inside `AssuredMap` |
+| `AssureddMap` | Map with the courier's position, zoom controls and slots for layers |
+| `ObstacleLayer`, `RouteLayer`, `ObstacleDraftLayer` | Layers inside `AssureddMap` |
 | `ObstacleCard`, `PendingObstacleCard` | Details and voting for a tapped obstacle |
 | `ObstacleDraftPanel`, `AddObstacleButton` | Adding an obstacle in 2-3 taps |
 | `RouteSummary` | Distance, time, "updating" and "route changed" notices |
@@ -418,7 +418,7 @@ Mapping of `apps/mobile/src` for stages 2, 4 and 5. Paths are relative to `apps/
 
 | Today | Becomes |
 | --- | --- |
-| `shared/api/http.ts`, `errors.ts` | HTTP client, `AssuredError`, `isNetworkError`, `isTransientError` |
+| `shared/api/http.ts`, `errors.ts` | HTTP client, `AssureddError`, `isNetworkError`, `isTransientError` |
 | `shared/api/authorized-request.ts` | Token handling over `TokenProvider` |
 | `shared/lib/idempotency-key.ts`, `uuid.ts`, `geo.ts` | Internal helpers |
 | `entities/obstacle/api/obstacle.api.ts`, `lib/*` (except `obstacle-style.ts`) | `obstacles` module |
@@ -434,9 +434,9 @@ Mapping of `apps/mobile/src` for stages 2, 4 and 5. Paths are relative to `apps/
 | Today | Becomes |
 | --- | --- |
 | `shared/lib/file-storage.ts` | `storage` adapter |
-| `features/tracking/lib/location-updates.ts`, `background-task.ts` | `location` adapter, `defineAssuredBackgroundTask` |
+| `features/tracking/lib/location-updates.ts`, `background-task.ts` | `location` adapter, `defineAssureddBackgroundTask` |
 | `features/tracking/model/use-tracking.ts`, `entities/route/model/use-route.ts`, `entities/obstacle/model/use-obstacles.ts`, `use-offline-sync.ts` | Hooks over `sdk-core` stores, without TanStack Query |
-| `features/map/ui/*`, `features/map/model/use-location-permission.ts`, `shared/lib/use-device-location.ts` | `AssuredMap` |
+| `features/map/ui/*`, `features/map/model/use-location-permission.ts`, `shared/lib/use-device-location.ts` | `AssureddMap` |
 | `features/obstacles/ui/*`, `entities/obstacle/lib/obstacle-style.ts` | Obstacle layer, cards, sync banner |
 | `features/obstacle-create/*` | Draft layer, panel and button |
 | `features/route/ui/RouteLayer.tsx`, `RouteSummary.tsx`, `features/route/lib/format.ts`, `shared/lib/format-age.ts` | Route layer and summary; formatting moves to SDK strings |
@@ -453,7 +453,7 @@ Mapping of `apps/mobile/src` for stages 2, 4 and 5. Paths are relative to `apps/
 | `features/tracking/model/tracking-consent.ts` | Consent to tracking is the host app's responsibility |
 | `shared/lib/city-search.ts`, `ukraine-cities.ts`, `address-point.ts`, `address-suggest.ts`, `geocode.ts`, `validation-messages.ts` | Registration form only |
 | `features/route/ui/AddressSearchBar.tsx`, `features/route/model/use-address-search.ts` | Screen-specific; built on `useAddressSearch` |
-| `features/map/lib/ukraine.ts`, `mapbox.ts` | App configuration passed to `AssuredMap` |
+| `features/map/lib/ukraine.ts`, `mapbox.ts` | App configuration passed to `AssureddMap` |
 | `shared/config/env.ts`, `shared/i18n/*`, `shared/ui/*` | App build variants, translations and design system |
 | `shared/api/mutation-keys.ts` | TanStack Query detail of our app |
 

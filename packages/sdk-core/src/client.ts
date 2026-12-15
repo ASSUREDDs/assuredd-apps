@@ -6,7 +6,7 @@ import { defaultRandomUUID } from './uuid';
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
-export interface AssuredClientOptions {
+export interface AssureddClientOptions {
     baseUrl: string;
     auth: TokenProvider;
     platform: PlatformAdapters;
@@ -14,7 +14,7 @@ export interface AssuredClientOptions {
     logger?: Logger;
 }
 
-export interface AssuredClient {
+export interface AssureddClient {
     destroy(): void;
 }
 
@@ -34,8 +34,8 @@ export interface ClientContext {
 }
 
 const consoleLogger: Logger = {
-    warn: (message, details) => console.warn(`[assured] ${message}`, ...(details === undefined ? [] : [details])),
-    error: (message, details) => console.error(`[assured] ${message}`, ...(details === undefined ? [] : [details])),
+    warn: (message, details) => console.warn(`[assuredd] ${message}`, ...(details === undefined ? [] : [details])),
+    error: (message, details) => console.error(`[assuredd] ${message}`, ...(details === undefined ? [] : [details])),
 };
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -49,7 +49,7 @@ function normalizeBaseUrl(baseUrl: string): string {
     return trimmed;
 }
 
-export function createClientContext(options: AssuredClientOptions): ClientContext {
+export function createClientContext(options: AssureddClientOptions): ClientContext {
     const baseUrl = normalizeBaseUrl(options.baseUrl);
     if (typeof options.auth?.getAccessToken !== 'function') {
         throw new TypeError('auth must implement getAccessToken()');
@@ -102,7 +102,7 @@ export function createClientContext(options: AssuredClientOptions): ClientContex
     };
 }
 
-export function createAssuredClient(options: AssuredClientOptions): AssuredClient {
+export function createAssureddClient(options: AssureddClientOptions): AssureddClient {
     const context = createClientContext(options);
     return {
         destroy: () => context.destroy(),

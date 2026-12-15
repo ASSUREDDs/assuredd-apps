@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { AssuredError, isNetworkError, isTransientError } from './errors';
+import { AssureddError, isNetworkError, isTransientError } from './errors';
 
-const error = (status: number | null, code: string) => new AssuredError({ status, code, message: code });
+const error = (status: number | null, code: string) => new AssureddError({ status, code, message: code });
 
-describe('AssuredError', () => {
+describe('AssureddError', () => {
     it('keeps status, code, issues, details and cause', () => {
         const cause = new TypeError('Network request failed');
         const issues = [{ path: ['address', 'city'], code: 'invalid_type', message: 'Required' }];
-        const value = new AssuredError({ status: 400, code: 'VALIDATION_FAILED', message: 'Invalid', issues, details: { a: 1 }, cause });
+        const value = new AssureddError({ status: 400, code: 'VALIDATION_FAILED', message: 'Invalid', issues, details: { a: 1 }, cause });
 
         expect(value).toBeInstanceOf(Error);
-        expect(value.name).toBe('AssuredError');
+        expect(value.name).toBe('AssureddError');
         expect(value).toMatchObject({ status: 400, code: 'VALIDATION_FAILED', message: 'Invalid', issues, details: { a: 1 } });
         expect(value.cause).toBe(cause);
     });

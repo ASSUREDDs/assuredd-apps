@@ -2,7 +2,7 @@ import { API_BASE_PATH, ApiErrorResponseSchema } from '@app/contracts';
 import type { z } from 'zod';
 
 import type { ClientContext } from './client';
-import { AssuredError, INVALID_RESPONSE, NETWORK_ERROR, UNAUTHORIZED } from './errors';
+import { AssureddError, INVALID_RESPONSE, NETWORK_ERROR, UNAUTHORIZED } from './errors';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -60,13 +60,13 @@ function parseJson(text: string): unknown {
     }
 }
 
-function errorFromResponse(status: number, body: unknown): AssuredError {
+function errorFromResponse(status: number, body: unknown): AssureddError {
     const parsed = ApiErrorResponseSchema.safeParse(body);
     if (!parsed.success) {
-        return new AssuredError({ status, code: codeForStatus(status), message: `Request failed with status ${status}` });
+        return new AssureddError({ status, code: codeForStatus(status), message: `Request failed with status ${status}` });
     }
     const { code, message, issues, ...details } = parsed.data;
-    return new AssuredError({ status, code, message, issues, details });
+    return new AssureddError({ status, code, message, issues, details });
 }
 
 function abortError(signal: AbortSignal): unknown {
@@ -86,8 +86,8 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
             refreshing = Promise.resolve()
                 .then(() => refresh.call(context.auth))
                 .catch((cause: unknown) => {
-                    if (cause instanceof AssuredError) throw cause;
-                    throw new AssuredError({ status: null, code: UNAUTHORIZED, message: 'Refreshing the access token failed', cause });
+                    if (cause instanceof AssureddError) throw cause;
+                    throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'Refreshing the access token failed', cause });
                 })
                 .finally(() => {
                     refreshing = null;
@@ -128,7 +128,7 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
             text = response.status === 204 ? '' : await response.text();
         } catch (cause) {
             if (external?.aborted && !timedOut) throw abortError(external);
-            throw new AssuredError({
+            throw new AssureddError({
                 status: null,
                 code: NETWORK_ERROR,
                 message: timedOut ? 'The request timed out' : 'Network request failed',
@@ -144,7 +144,7 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
 
         const parsed = body === undefined ? null : request.schema.safeParse(body);
         if (!parsed?.success) {
-            throw new AssuredError({
+            throw new AssureddError({
                 status,
                 code: INVALID_RESPONSE,
                 message: `The response to ${request.method} ${request.path} does not match the contract`,
@@ -163,12 +163,12 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
             let token = await context.auth.getAccessToken();
             if (!token) {
                 token = await refreshOnce();
-                if (!token) throw new AssuredError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
+                if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
             }
             try {
                 return await send(request, token);
             } catch (error) {
-                if (!(error instanceof AssuredError && error.status === 401)) throw error;
+                if (!(error instanceof AssureddError && error.status === 401)) throw error;
                 const fresh = await refreshOnce();
                 if (!fresh) throw error;
                 return send(request, fresh);

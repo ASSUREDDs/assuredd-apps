@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createClientContext } from './client';
-import { AssuredError, isNetworkError, isTransientError } from './errors';
+import { AssureddError, isNetworkError, isTransientError } from './errors';
 import { createHttpClient } from './http';
 import { createTestSetup } from './testing';
 
@@ -107,7 +107,7 @@ describe('http client: success', () => {
 });
 
 describe('http client: API errors', () => {
-    it('turns the error body into AssuredError with issues and code-specific details', async () => {
+    it('turns the error body into AssureddError with issues and code-specific details', async () => {
         const { http } = setup([
             json(422, { code: 'ROUTE_BLOCKED', message: 'Blocked', obstacleIds: ['o1', 'o2'] }),
             json(400, { code: 'VALIDATION_FAILED', message: 'Invalid', issues: [{ path: ['to', 0], code: 'too_big', message: 'Too big' }] }),
@@ -116,7 +116,7 @@ describe('http client: API errors', () => {
         const blocked = await http.request({ method: 'POST', path: '/routes', schema: Item }).catch((e: unknown) => e);
         const invalid = await http.request({ method: 'POST', path: '/routes', schema: Item }).catch((e: unknown) => e);
 
-        expect(blocked).toBeInstanceOf(AssuredError);
+        expect(blocked).toBeInstanceOf(AssureddError);
         expect(blocked).toMatchObject({ status: 422, code: 'ROUTE_BLOCKED', message: 'Blocked', details: { obstacleIds: ['o1', 'o2'] } });
         expect(invalid).toMatchObject({ status: 400, code: 'VALIDATION_FAILED', issues: [{ path: ['to', 0], code: 'too_big', message: 'Too big' }], details: {} });
         expect(isTransientError(blocked)).toBe(false);
@@ -140,7 +140,7 @@ describe('http client: API errors', () => {
         const notJson = await http.request({ method: 'GET', path: '/items', schema: Item }).catch((e: unknown) => e);
 
         expect(mismatch).toMatchObject({ status: 200, code: 'INVALID_RESPONSE' });
-        expect((mismatch as AssuredError).issues?.map((issue) => issue.path)).toEqual([['id'], ['count']]);
+        expect((mismatch as AssureddError).issues?.map((issue) => issue.path)).toEqual([['id'], ['count']]);
         expect(notJson).toMatchObject({ status: 200, code: 'INVALID_RESPONSE' });
         expect(isTransientError(mismatch)).toBe(false);
     });
@@ -216,7 +216,7 @@ describe('http client: 401 and token refresh', () => {
         const error = await client.request({ method: 'GET', path: '/items', schema: Item }).catch((e: unknown) => e);
 
         expect(error).toMatchObject({ code: 'UNAUTHORIZED', status: null });
-        expect((error as AssuredError).cause).toBe(cause);
+        expect((error as AssureddError).cause).toBe(cause);
     });
 });
 
@@ -228,7 +228,7 @@ describe('http client: no response', () => {
         const error = await http.request({ method: 'GET', path: '/items', schema: Item }).catch((e: unknown) => e);
 
         expect(error).toMatchObject({ status: null, code: 'NETWORK_ERROR', message: 'Network request failed' });
-        expect((error as AssuredError).cause).toBe(cause);
+        expect((error as AssureddError).cause).toBe(cause);
         expect(isNetworkError(error)).toBe(true);
         expect(isTransientError(error)).toBe(true);
     });
@@ -257,7 +257,7 @@ describe('http client: no response', () => {
         controller.abort();
         const error = await call;
 
-        expect(error).not.toBeInstanceOf(AssuredError);
+        expect(error).not.toBeInstanceOf(AssureddError);
         expect((error as Error).name).toBe('AbortError');
     });
 
