@@ -291,6 +291,7 @@ assuredd-apps/
   .dockerignore
   Dockerfile                backend image, built from the repo root
   scripts/docker/           helpers for the backend image: strip mobile deps, check versions
+  scripts/sdk/              SDK install check: pack, install in a clean project, compile, run
   docker-compose.yml        postgres + api for local use
   .github/workflows/ci.yml
 
@@ -1703,6 +1704,14 @@ jobs:
           restore-keys: turbo-
 
       - run: pnpm turbo typecheck lint test build
+
+      - name: SDK installs in a clean project
+        run: pnpm sdk:check-install
+
+      - name: OpenAPI spec is up to date
+        run: |
+          pnpm --filter @app/api openapi
+          git diff --exit-code -- apps/api/openapi.json || (echo "Run 'pnpm --filter @app/api openapi' and commit apps/api/openapi.json" && exit 1)
 ```
 
 Step order matters: `pnpm/action-setup` must come before `setup-node`, otherwise `cache: pnpm` cannot find the package manager. The pnpm version comes from the `packageManager` field in the root `package.json`, so there is no need to specify it twice.
@@ -1712,6 +1721,8 @@ The real value here is that Turborepo type checks the whole repo. Change a zod s
 Enable branch protection on `main` (Settings, Branches, Require status checks to pass) and select the `check` job.
 
 **Verify the gate works.** Rename a field in the contracts without touching the controller and push. CI must fail on `typecheck` in `@app/api`. A green run proves nothing by itself.
+
+**SDK install check.** `pnpm sdk:check-install` (`scripts/sdk/check-packed-install.sh`) does what a client's project does with the SDK. It packs `@app/contracts` and `@app/sdk-core` with `pnpm pack`, installs the archives with plain `npm` into a fresh project in a temporary folder outside the repository, compiles `scripts/sdk/consumer` against them with strict TypeScript (both `node10` and `bundler` module resolution, declaration files checked), and runs it. Inside the monorepo, workspace links hide a broken `types` path, a file missing from the package or an import that only resolves in the repo; this check fails on all of them. It needs network access to the npm registry.
 
 ---
 
