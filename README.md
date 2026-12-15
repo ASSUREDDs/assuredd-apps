@@ -389,7 +389,7 @@ pnpm install
 
 `dependsOn: ["^build"]` means "build my dependencies first". That is why `typecheck` on the API always sees a fresh `contracts/dist`.
 
-Every package must have a script for every task listed here, otherwise Turborepo fails. Use `"echo skip"` as a placeholder where a real script does not exist yet.
+Every package must have a script for every task listed here, otherwise Turborepo fails. Use `"echo skip"` as a placeholder where a real script does not exist yet. `packages/sdk-core` runs real tests with Vitest (`vitest run`); test files sit next to the code as `*.test.ts` and are left out of `dist`.
 
 ---
 
