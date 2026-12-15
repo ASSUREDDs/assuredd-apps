@@ -34,6 +34,9 @@ jobs:
 
       - run: pnpm turbo typecheck lint test build
 
+      - name: SDK installs in a clean project
+        run: pnpm sdk:check-install
+
       - name: OpenAPI spec is up to date
         run: |
           pnpm --filter @app/api openapi

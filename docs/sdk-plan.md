@@ -73,6 +73,7 @@ Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41]
 - [ ] Route build and route watcher. Today the logic lives in the `useRoute` React hook and has to become a plain class.
 - [ ] Tracking: point selection, batches, sync, delivery state.
 - [x] Test runner: Vitest in `sdk-core`, run by `pnpm turbo test` in CI ([#42](https://github.com/ASSUREDDs/assuredd-apps/issues/42)).
+- [x] CI installs the packed SDK in a clean project outside the monorepo, compiles and runs it (`pnpm sdk:check-install`, [#87](https://github.com/ASSUREDDs/assuredd-apps/issues/87)).
 - [ ] Unit tests for every module. Each module task brings its tests; the verification scripts used during the MVP become real tests.
 
 ### Stage 3. Client authorization on the server (about 1 week)
