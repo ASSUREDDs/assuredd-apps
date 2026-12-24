@@ -1,7 +1,7 @@
 import { MAX_TRACK_BATCH } from '@app/contracts';
-import { z } from 'zod';
 
-import { type DeliveryState, type PointChunk, PointSchema, type TrackedPoint, type TrackedVisit, withVisit } from './delivery-state';
+import { type DeliveryState, type PointChunk, PointsSchema, type TrackedPoint, type TrackedVisit } from './delivery-schemas';
+import { withVisit } from './delivery-state';
 import type { DurableEntryDefinition, DurableStorage } from './durable';
 
 export interface PointChunks {
@@ -10,7 +10,7 @@ export interface PointChunks {
     moveOut(state: DeliveryState, change: (update: (state: DeliveryState) => DeliveryState) => Promise<DeliveryState>): Promise<void>;
 }
 
-const chunkDefinition: DurableEntryDefinition<TrackedPoint[]> = { schema: z.array(PointSchema), fallback: [] };
+const chunkDefinition: DurableEntryDefinition<TrackedPoint[]> = { schema: PointsSchema, fallback: [] };
 
 function pointsToMove({ status, points }: TrackedVisit): TrackedPoint[] {
     return status !== 'active' || points.length >= MAX_TRACK_BATCH ? points.slice(0, MAX_TRACK_BATCH) : [];

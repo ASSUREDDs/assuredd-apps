@@ -1,10 +1,10 @@
 import type { LngLat } from '@app/contracts';
 import { describe, expect, it } from 'vitest';
 
+import type { DeliveryState } from './delivery-schemas';
 import {
     activeVisit,
     checkClock,
-    type DeliveryState,
     finishActive,
     isForgotten,
     lastMetersSeconds,

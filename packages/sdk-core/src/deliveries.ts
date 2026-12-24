@@ -2,12 +2,12 @@ import { type LngLat, LngLatSchema } from '@app/contracts';
 
 import type { ClientContext } from './client';
 import { waitAtMost } from './deadline';
+import type { DeliveryState } from './delivery-schemas';
 import { createDeliverySender } from './delivery-sender';
 import {
     activeVisit,
     currentVisit,
     type Delivery,
-    type DeliveryState,
     deliveryStateDefinition,
     finishActive,
     isForgotten,

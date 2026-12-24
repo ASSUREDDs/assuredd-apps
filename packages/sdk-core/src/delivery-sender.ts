@@ -1,8 +1,9 @@
 import { MAX_TRACK_BATCH } from '@app/contracts';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import type { ClientContext } from './client';
-import { type DeliveryState, type TrackedPoint, type TrackedVisit, withoutDelivered, withoutVisit, withVisit } from './delivery-state';
+import { type DeliveryState, PointsAnswerSchema, type TrackedPoint, type TrackedVisit, VisitAnswerSchema } from './delivery-schemas';
+import { withoutDelivered, withoutVisit, withVisit } from './delivery-state';
 import { AssureddError, INVALID_RESPONSE, isNetworkError, isTransientError, UNAUTHORIZED } from './errors';
 import type { HttpClient } from './http';
 import type { PointChunks } from './point-chunks';
@@ -29,9 +30,6 @@ interface Step {
 type Outcome = 'sent' | 'refused' | 'failed' | 'unreachable';
 
 export const DELIVERY_REQUEST_TIMEOUT_MS = 10_000;
-
-const VisitAnswerSchema = z.object({ id: z.string() });
-const PointsAnswerSchema = z.object({ accepted: z.number() });
 
 function pointsRequest(id: string, points: TrackedPoint[]): StepRequest | null {
     const [first] = points;

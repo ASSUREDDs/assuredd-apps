@@ -1,6 +1,6 @@
-import { type LngLat, LngLatSchema, TRACK_RADIUS_M, VisitEventTypeSchema, VisitStatusSchema } from '@app/contracts';
-import { z } from 'zod';
+import { type LngLat, TRACK_RADIUS_M } from '@app/contracts';
 
+import { type DeliveryState, DeliveryStateSchema, type TrackedPoint, type TrackedVisit } from './delivery-schemas';
 import type { DurableEntryDefinition } from './durable';
 import { distanceM } from './geo';
 import type { LocationMode } from './platform';
@@ -25,38 +25,12 @@ export interface Delivery {
     unsent: { events: number; points: number };
 }
 
-export type TrackedPoint = z.infer<typeof PointSchema>;
-export type PointChunk = z.infer<typeof PointChunkSchema>;
-export type TrackedVisit = z.infer<typeof TrackedVisitSchema>;
-export type DeliveryState = z.infer<typeof DeliveryStateSchema>;
-
 type ClockCheck = TrackedVisit['clockCheck'];
 
 export const MAX_ACCURACY_M = 65;
 export const MAX_DELIVERY_AGE_MS = 12 * 60 * 60 * 1_000;
 export const FUTURE_TOLERANCE_MS = 5 * 60 * 1_000;
 export const CLOCK_TOLERANCE_MS = 60 * 1_000;
-
-const VisitEventSchema = z.object({ type: VisitEventTypeSchema, at: z.string() });
-export const PointSchema = z.object({ at: z.string(), position: LngLatSchema, accuracyM: z.number().nullable() });
-const PointChunkSchema = z.object({ key: z.string(), count: z.number() });
-const TrackedVisitSchema = z.object({
-    id: z.string(),
-    destination: LngLatSchema,
-    label: z.string().nullable(),
-    startedAt: z.string(),
-    status: VisitStatusSchema,
-    isStartSent: z.boolean(),
-    arrivedAt: z.string().nullable(),
-    doorAt: z.string().nullable(),
-    finishedAt: z.string().nullable(),
-    lastRecordedAt: z.string().nullable(),
-    clockCheck: z.object({ newestAt: z.string(), lagMs: z.number() }).nullable(),
-    events: z.array(VisitEventSchema),
-    chunks: z.array(PointChunkSchema),
-    points: z.array(PointSchema),
-});
-const DeliveryStateSchema = z.object({ currentId: z.string().nullable(), visits: z.record(z.string(), TrackedVisitSchema) });
 
 export const deliveryStateDefinition: DurableEntryDefinition<DeliveryState> = {
     schema: DeliveryStateSchema,
