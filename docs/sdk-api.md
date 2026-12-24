@@ -161,15 +161,32 @@ type WriteResult<T> =
     | { status: 'queued'; localId: string }; // stored on the device, sent exactly once later
 
 interface ObstaclesModule {
-    /** Active obstacles from the server, merged with ones already known and with the courier's queued ones. */
+    /**
+     * Active obstacles in the area, newest first, with the courier's queued votes and removals already applied.
+     * Obstacles the courier added that are still queued are not here, they are in `pending`.
+     */
     search(area: SearchArea, options?: { kinds?: ObstacleKind[] }): Promise<Obstacle[]>;
     create(input: CreateObstacleRequest): Promise<WriteResult<Obstacle>>;
     vote(id: string, vote: ObstacleVote): Promise<WriteResult<Obstacle>>;
     remove(id: string): Promise<WriteResult<void>>;
-    /** The courier's writes that have not reached the server yet, for drawing them on the map. */
+    /** Obstacles the courier added that have not reached the server yet, for drawing them on the map. */
     readonly pending: ReadableStore<PendingObstacle[]>;
 }
+
+interface PendingObstacle {
+    id: string; // the `localId` of the queued write
+    kind: ObstacleKind;
+    comment: string | null;
+    center: LngLat;
+    radiusM: number | null; // null for polygons
+    geometry: Polygon;
+    createdAt: string;
+}
 ```
+
+- The SDK remembers up to 400 obstacles from earlier answers. When the server cannot be reached, `search` returns the remembered ones in the area. It rejects only when it remembers none there, or when the server refuses the request.
+- The server returns at most 200 obstacles per search. If the SDK remembers older ones in the same area, it adds them to the answer.
+- `remove` and `vote` also accept the `id` of a pending obstacle. The SDK sends the obstacle first and then the removal, because the server may already have it even though the answer was lost. The obstacle leaves `pending` at once. An unknown local id rejects with `OBSTACLE_NOT_FOUND` and `status: null`.
 
 How writes that can wait behave (`create`, `vote` and `remove` of obstacles, `create` of entrances):
 

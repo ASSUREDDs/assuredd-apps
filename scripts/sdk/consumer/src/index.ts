@@ -7,9 +7,12 @@ import {
     type KeyValueStorage,
     type LngLat,
     type Obstacle,
+    type PendingObstacle,
     type PlatformAdapters,
     type ReadableStore,
+    type SearchArea,
     type TokenProvider,
+    type WriteResult,
 } from '@app/sdk-core';
 
 function check(condition: unknown, message: string): asserts condition {
@@ -31,8 +34,6 @@ const platform: PlatformAdapters = { storage };
 
 const client: AssureddClient = createAssureddClient({ baseUrl: 'https://api.example.com', auth, platform, courierId: 'courier-1' });
 check(typeof client.destroy === 'function', 'the client has destroy()');
-client.destroy();
-client.destroy();
 
 let rejection = '';
 try {
@@ -50,4 +51,21 @@ check(point.length === 2 && kind === 'incident' && store.get() === 1, 'contract 
 const offline = new AssureddError({ status: null, code: 'NETWORK_ERROR', message: 'Network request failed' });
 check(offline instanceof Error && isNetworkError(offline) && isTransientError(offline), 'AssureddError and its helpers work');
 
-console.log('The packed SDK installs, compiles and runs in a clean project.');
+async function main(): Promise<void> {
+    globalThis.fetch = () => Promise.reject(new TypeError('offline'));
+    const created: WriteResult<Obstacle> = await client.obstacles.create({
+        kind: 'closed_arch',
+        shape: { type: 'circle', center: [24.03, 49.84], radiusM: 10 },
+    });
+    const waiting: PendingObstacle[] = client.obstacles.pending.get();
+    check(created.status === 'queued' && waiting[0]?.id === created.localId, 'an obstacle created offline is queued');
+    const area: SearchArea = { type: 'radius', center: [24.03, 49.84], radiusM: 300 };
+    const searchError: unknown = await client.obstacles.search(area).catch((error: unknown) => error);
+    check(isNetworkError(searchError), 'a search without network and known obstacles fails with a network error');
+
+    client.destroy();
+    client.destroy();
+    console.log('The packed SDK installs, compiles and runs in a clean project.');
+}
+
+void main();
