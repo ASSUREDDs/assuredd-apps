@@ -1,6 +1,7 @@
 import { type CreateEntranceRequest, type Entrance, EntranceListResponseSchema, type LngLat } from '@app/contracts';
 
 import { type HttpClient, NoContentSchema } from './http';
+import type { Notifier } from './notifier';
 import type { WriteQueue, WriteResult } from './write-queue';
 
 export interface EntrancesModule {
@@ -9,7 +10,7 @@ export interface EntrancesModule {
     remove(id: string): Promise<void>;
 }
 
-export function createEntrancesModule(http: HttpClient, queue: WriteQueue): EntrancesModule {
+export function createEntrancesModule(http: HttpClient, queue: WriteQueue, serverChanges: Notifier): EntrancesModule {
     return {
         async near([lng, lat], radiusM) {
             const { items } = await http.request({
@@ -21,6 +22,9 @@ export function createEntrancesModule(http: HttpClient, queue: WriteQueue): Entr
             return items;
         },
         create: (input) => queue.submit({ type: 'create_entrance', input }),
-        remove: (id) => http.request({ method: 'DELETE', path: `/entrances/${encodeURIComponent(id)}`, schema: NoContentSchema }),
+        async remove(id) {
+            await http.request({ method: 'DELETE', path: `/entrances/${encodeURIComponent(id)}`, schema: NoContentSchema });
+            serverChanges.notify();
+        },
     };
 }

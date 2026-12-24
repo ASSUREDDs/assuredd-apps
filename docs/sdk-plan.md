@@ -72,7 +72,7 @@ Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41]
 - [x] Idempotency keys, offline write queue and flush ([#46](https://github.com/ASSUREDDs/assuredd-apps/issues/46)).
 - [x] Obstacles and known obstacles ([#47](https://github.com/ASSUREDDs/assuredd-apps/issues/47)).
 - [x] Addresses, entrances ([#48](https://github.com/ASSUREDDs/assuredd-apps/issues/48)).
-- [ ] Route build and route watcher. Today the logic lives in the `useRoute` React hook and has to become a plain class.
+- [x] Route build and route watcher, without React ([#49](https://github.com/ASSUREDDs/assuredd-apps/issues/49)).
 - [ ] Tracking: point selection, batches, sync, delivery state.
 - [x] Test runner: Vitest in `sdk-core`, run by `pnpm turbo test` in CI ([#42](https://github.com/ASSUREDDs/assuredd-apps/issues/42)).
 - [x] CI installs the packed SDK in a clean project outside the monorepo, compiles and runs it (`pnpm sdk:check-install`, [#87](https://github.com/ASSUREDDs/assuredd-apps/issues/87)).
