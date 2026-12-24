@@ -78,15 +78,20 @@ function abortError(signal: AbortSignal): unknown {
     return error;
 }
 
-function rethrowAsUnauthorized(message: string): (cause: unknown) => never {
-    return (cause) => {
-        if (cause instanceof AssureddError) throw cause;
-        throw new AssureddError({ status: null, code: UNAUTHORIZED, message, cause });
-    };
+function asUnauthorized(message: string, cause: unknown): AssureddError {
+    return cause instanceof AssureddError ? cause : new AssureddError({ status: null, code: UNAUTHORIZED, message, cause });
 }
 
 export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): HttpClient {
     let refreshing: Promise<string | null> | null = null;
+
+    const readToken = async (): Promise<string | null> => {
+        try {
+            return await context.auth.getAccessToken();
+        } catch (cause) {
+            throw asUnauthorized('Reading the access token failed', cause);
+        }
+    };
 
     const refreshOnce = (): Promise<string | null> => {
         const refresh = context.auth.refreshAccessToken;
@@ -94,7 +99,9 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
         if (!refreshing) {
             refreshing = Promise.resolve()
                 .then(() => refresh.call(context.auth))
-                .catch(rethrowAsUnauthorized('Refreshing the access token failed'))
+                .catch((cause: unknown) => {
+                    throw asUnauthorized('Refreshing the access token failed', cause);
+                })
                 .finally(() => {
                     refreshing = null;
                 });
@@ -166,9 +173,7 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
 
     return {
         async request(request) {
-            let token = await Promise.resolve()
-                .then(() => context.auth.getAccessToken())
-                .catch(rethrowAsUnauthorized('Reading the access token failed'));
+            let token = await readToken();
             if (!token) {
                 token = await refreshOnce();
                 if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
