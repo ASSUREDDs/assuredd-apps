@@ -38,6 +38,12 @@ export function createStore<T>(initial: T, onListenerError?: (error: unknown) =>
     };
 }
 
+export function patchStore<T extends object>(store: WritableStore<T>, changes: Partial<T>): void {
+    const current = store.get();
+    const isChanged = (Object.keys(changes) as (keyof T)[]).some((key) => !Object.is(current[key], changes[key]));
+    if (isChanged) store.set({ ...current, ...changes });
+}
+
 export function readonly<T>(store: ReadableStore<T>): ReadableStore<T> {
     return { get: () => store.get(), subscribe: (listener) => store.subscribe(listener) };
 }

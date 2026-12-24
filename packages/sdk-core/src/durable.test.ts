@@ -326,6 +326,65 @@ describe('createDurableStorage', () => {
         expect(storage.data.size).toBe(0);
     });
 
+    it('removes everything it can when one value cannot be removed, and keeps showing that one', async () => {
+        const storage = createMemoryStorage();
+        const durable = createDurableStorage(storage, { logger: silent() });
+        const entries = ['a', 'b', 'c'].map((key) => durable.entry(key, counter));
+        for (const entry of entries) await entry.update(() => 1);
+        const seen = entries.map((entry) => {
+            const listener = vi.fn();
+            entry.subscribe(listener);
+            return listener;
+        });
+        const remove = vi.spyOn(storage, 'remove').mockImplementation(async (key) => {
+            if (key.endsWith(':b')) throw new Error('disk error');
+            storage.data.delete(key);
+        });
+
+        await expect(durable.clear()).rejects.toThrow('disk error');
+
+        expect([...storage.data.keys()]).toEqual(['assuredd:default', 'assuredd:default:b']);
+        expect(seen.map((listener) => listener.mock.calls)).toEqual([[[0]], [], [[0]]]);
+        expect(await entries[1]!.read()).toBe(1);
+
+        remove.mockRestore();
+        await createDurableStorage(storage, { logger: silent() }).clear();
+        expect(storage.data.size).toBe(0);
+    });
+
+    it('lists again what is saved after clear(), so the next start can clear it', async () => {
+        const storage = createMemoryStorage();
+        const durable = createDurableStorage(storage, { logger: silent() });
+        await durable.entry('counter', counter).update(() => 1);
+        await durable.clear();
+        await durable.entry('counter', counter).update(() => 2);
+
+        const restarted = createMemoryStorage(Object.fromEntries(storage.data));
+        await createDurableStorage(restarted, { logger: silent() }).clear();
+        expect(restarted.data.size).toBe(0);
+    });
+
+    it('ends the session of every client of the namespace as soon as clear() is called', async () => {
+        const storage = createMemoryStorage();
+        const [first, second] = [1, 2].map(() => createDurableStorage(storage, { logger: silent() }));
+        const stranger = createDurableStorage(storage, { namespace: 'other', logger: silent() });
+        const session = second!.session;
+        const [told, untold] = [vi.fn(), vi.fn()];
+        second!.onClear(told);
+        second!.onClear(untold)();
+        stranger.onClear(untold);
+
+        const cleared = first!.clear();
+
+        expect(session.aborted).toBe(true);
+        expect(second!.session.aborted).toBe(false);
+        expect(second!.session).toBe(first!.session);
+        expect(stranger.session.aborted).toBe(false);
+        expect(told).toHaveBeenCalledOnce();
+        expect(untold).not.toHaveBeenCalled();
+        await cleared;
+    });
+
     it('encodes the namespace so any courier id is a safe key', async () => {
         const storage = createMemoryStorage();
         await createDurableStorage(storage, {

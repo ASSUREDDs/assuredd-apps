@@ -68,7 +68,7 @@ interface AssureddClient {
 }
 ```
 
-One client per signed-in courier. On sign-out the host calls `client.sync.clear()` and `destroy()`. With `courierId` set, data left by one courier is never sent with another courier's token, even if the host forgets `clear()`.
+One client per signed-in courier. On sign-out the host calls `client.sync.clear()`, then `destroy()`, and only then creates the client of the next courier: both calls stop the location updates of the phone, whoever started them. With `courierId` set, data left by one courier is never sent with another courier's token, even if the host forgets `clear()`.
 
 `createAssureddClient` throws a `TypeError` for invalid options: a `baseUrl` that is not an http(s) origin or that already ends with `/v1`, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, a timeout that is not a positive number, or an empty `courierId`. Without `logger` the SDK writes warnings and errors to `console` with an `[assuredd]` prefix.
 
@@ -346,15 +346,27 @@ interface SyncModule {
 }
 
 interface SyncStatus {
+    /** Obstacles, votes, removals and entrances waiting on the phone. */
     pendingWrites: number;
+    /** Starts and events of deliveries not on the server yet. */
+    pendingDeliveryEvents: number;
     pendingTrackPoints: number;
+    /** When this client last delivered everything that was waiting. */
     lastSyncedAt: string | null;
     /** The last permanent failure, e.g. a write the server rejected. Transient failures are retried silently. */
     lastError: AssureddError | null;
 }
 ```
 
-The SDK flushes on its own: on a timer (20 s), when the network returns and when the app comes to the foreground.
+The SDK flushes on its own: when the client is created, every 20 s and when the network returns. The React Native package also flushes when the app comes to the foreground.
+
+- **`flush`** sends obstacle writes and deliveries side by side, so one that hangs does not hold the other, and each is retried on its own. A call during a flush joins the running one and sends nothing twice. It never rejects: failures of the storage go to the logger, waiting data stays for the next flush.
+- **When the network returns** after an outage, requests of the flush that still hang are dropped and sent again at once.
+- **`status`** also follows changes made by another client on the same `storage` object and courier. It does not change while there is nothing to send. `lastSyncedAt` does not move when the server refused a part of what was waiting. `lastError` stays until the next refusal or `clear()`.
+- **`clear`** stops location updates, cancels running requests and removes everything stored for the courier. Requests of other clients on the same `storage` object and courier are cancelled too, so a late answer saves nothing. The client can be used after it, and what is started or created after the call is kept.
+  - Calls that were waiting for the server reject with `NETWORK_ERROR` or, for writes, answer `queued`, but the write is gone. A `deliveries.start` that was still running rejects.
+  - It rejects when a stored value cannot be removed. Everything else is removed, `status` shows what is left, and what is left is still sent. The location updates stay off until `resume` or the next `start`. Call it again to retry.
+  - Route watchers keep running and keep sending the position. Stop them with `stop()` or `client.destroy()`.
 
 ### Errors
 

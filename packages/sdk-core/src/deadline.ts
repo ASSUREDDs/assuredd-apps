@@ -5,6 +5,22 @@ export function abortError(signal: AbortSignal): unknown {
     return error;
 }
 
+export function linkSignals(signals: (AbortSignal | undefined)[]): { signal: AbortSignal; release: () => void } {
+    const controller = new AbortController();
+    const releases = signals.map((signal) => {
+        const abort = () => controller.abort(signal?.reason);
+        if (signal?.aborted) abort();
+        signal?.addEventListener('abort', abort);
+        return () => signal?.removeEventListener('abort', abort);
+    });
+    return {
+        signal: controller.signal,
+        release: () => {
+            for (const release of releases) release();
+        },
+    };
+}
+
 export async function withDeadline<T>(work: Promise<T>, timeoutMs: number, timeoutError: () => Error, signal?: AbortSignal): Promise<T> {
     let stopWaiting = () => {};
     const interruption = new Promise<never>((_, reject) => {

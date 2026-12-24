@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createStore, readonly } from './store';
+import { createStore, patchStore, readonly } from './store';
 
 describe('createStore', () => {
     it('returns the current value and notifies subscribers on change', () => {
@@ -39,6 +39,19 @@ describe('createStore', () => {
 
         expect(first).toHaveBeenCalledTimes(2);
         expect(second).toHaveBeenCalledTimes(1);
+    });
+
+    it('is patched only when a value differs', () => {
+        const store = createStore({ a: 1, b: Number.NaN });
+        const listener = vi.fn();
+        store.subscribe(listener);
+
+        patchStore(store, { a: 1, b: Number.NaN });
+        expect(listener).not.toHaveBeenCalled();
+        patchStore(store, { a: 2 });
+
+        expect(store.get()).toEqual({ a: 2, b: Number.NaN });
+        expect(listener).toHaveBeenCalledOnce();
     });
 
     it('can be exposed read-only', () => {

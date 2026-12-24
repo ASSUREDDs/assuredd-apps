@@ -3,8 +3,9 @@ import { CheckRouteResponseSchema, type LngLat, type RouteChangeReason, type Rou
 import type { ClientContext } from './client';
 import { AssureddError, isSignedOut, isTransientError, isUndelivered } from './errors';
 import type { HttpClient } from './http';
+import { onNetworkReturn } from './network';
 import type { Notifier } from './notifier';
-import { createStore, type ReadableStore,readonly } from './store';
+import { createStore, patchStore, type ReadableStore, readonly } from './store';
 
 export interface RouteWatchOptions {
     to: LngLat;
@@ -74,14 +75,9 @@ export function createRouteWatcher(context: ClientContext, http: HttpClient, ser
     let request: AbortController | null = null;
     let rerun: Rerun = 'never';
     let hasPosition = true;
-    let wasOnline: boolean | undefined;
 
     const patch = (changes: Partial<RouteState>) => {
-        if (isStopped) return;
-        const current = state.get();
-        const next = { ...current, ...changes };
-        const isChanged = (Object.keys(changes) as (keyof RouteState)[]).some((key) => !Object.is(current[key], next[key]));
-        if (isChanged) state.set(next);
+        if (!isStopped) patchStore(state, changes);
     };
 
     const readPosition = (): LngLat | null => {
@@ -166,30 +162,16 @@ export function createRouteWatcher(context: ClientContext, http: HttpClient, ser
         return running;
     };
 
-    const onNetworkChange = (isOnline: boolean) => {
-        const before = wasOnline;
-        wasOnline = isOnline;
-        if (!isOnline || before === true) return;
-        if (before === false) request?.abort();
-        void check('if_failed');
-    };
-
-    const unsubscribers: ((() => void) | undefined)[] = [];
-    const guard = (message: string, action: () => void) => {
-        try {
-            action();
-        } catch (error) {
-            logger.error(message, error);
-        }
-    };
-
-    unsubscribers.push(
+    const unsubscribers = [
         serverChanges.subscribe(() => {
             showUpdating();
             void check('always');
         }),
-    );
-    guard('Subscribing to the network state failed', () => unsubscribers.push(context.network?.subscribe(onNetworkChange)));
+        onNetworkReturn(context, (wasOffline) => {
+            if (wasOffline) request?.abort();
+            void check('if_failed');
+        }),
+    ];
     const watcher: RouteWatcher = {
         state: readonly(state),
         checkNow: () => check('if_failed'),
@@ -199,9 +181,7 @@ export function createRouteWatcher(context: ClientContext, http: HttpClient, ser
             isStopped = true;
             clearTimeout(timer);
             request?.abort();
-            for (const unsubscribe of unsubscribers.splice(0)) {
-                guard('Unsubscribing a route watcher failed', () => unsubscribe?.());
-            }
+            for (const unsubscribe of unsubscribers.splice(0)) unsubscribe();
         },
     };
     if (context.destroyed) watcher.stop();

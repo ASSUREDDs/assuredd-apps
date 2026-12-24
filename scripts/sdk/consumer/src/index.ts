@@ -19,6 +19,7 @@ import {
     type RouteWatcher,
     type SearchArea,
     type StartDeliveryResult,
+    type SyncStatus,
     type TokenProvider,
     type WriteResult,
 } from '@app/sdk-core';
@@ -99,6 +100,12 @@ async function main(): Promise<void> {
     const delivery: Delivery | null = client.deliveries.current.get();
     check(delivery?.status === 'completed' && delivery.unsent.points === 1, 'a delivery made offline keeps its points');
     check(locationCalls.join() === 'approach,near,stop', 'location updates follow the delivery');
+
+    await client.sync.flush();
+    const syncStatus: SyncStatus = client.sync.status.get();
+    check(syncStatus.pendingWrites === 2 && syncStatus.pendingTrackPoints === 1, 'the sync status counts everything that waits');
+    await client.sync.clear();
+    check(data.size === 0 && client.sync.status.get().pendingWrites === 0, 'clear() removes everything the SDK stored');
 
     client.destroy();
     client.destroy();

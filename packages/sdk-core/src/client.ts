@@ -10,6 +10,7 @@ import { createNotifier } from './notifier';
 import { createObstaclesModule, type ObstaclesModule } from './obstacles';
 import type { LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
 import { createRoutesModule, type RoutesModule } from './routes';
+import { createSyncModule, type SyncModule } from './sync';
 import { defaultRandomUUID } from './uuid';
 import { createWriteQueue } from './write-queue';
 
@@ -28,6 +29,7 @@ export interface AssureddClient {
     readonly routes: RoutesModule;
     readonly addresses: AddressesModule;
     readonly deliveries: DeliveriesModule;
+    readonly sync: SyncModule;
     destroy(): void;
 }
 
@@ -125,6 +127,7 @@ export function createAssureddClient(options: AssureddClientOptions): AssureddCl
     const context = createClientContext(options);
     const http = createHttpClient(context);
     const queue = createWriteQueue(context, http);
+    const tracking = createDeliveryTracking(context, http);
     const serverChanges = createNotifier();
     queue.onApplied(() => serverChanges.notify());
     return {
@@ -132,7 +135,8 @@ export function createAssureddClient(options: AssureddClientOptions): AssureddCl
         entrances: createEntrancesModule(http, queue, serverChanges),
         routes: createRoutesModule(context, http, serverChanges),
         addresses: createAddressesModule(http),
-        deliveries: createDeliveryTracking(context, http).module,
+        deliveries: tracking.module,
+        sync: createSyncModule(context, http, queue, tracking),
         destroy: () => context.destroy(),
     };
 }

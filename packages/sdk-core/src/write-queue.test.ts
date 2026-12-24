@@ -61,6 +61,8 @@ function setup(initial: Reply = accept, overrides: Partial<AssureddClientOptions
 function instantStorage(): DurableStorage {
     return {
         namespace: 'instant',
+        session: new AbortController().signal,
+        onClear: () => () => {},
         entry<T>(key: string, { fallback }: DurableEntryDefinition<T>) {
             let value = fallback;
             return {
@@ -432,7 +434,7 @@ describe('createWriteQueue', () => {
     });
 
     it('clears pending writes and the last error, and stops sending what was cleared', async () => {
-        const { queue, server, storage } = setup(offline);
+        const { context, queue, server, storage } = setup(offline);
         await queue.submit(create());
         server.reply = () => refuse(403, 'FORBIDDEN');
         await queue.flush();
@@ -442,7 +444,7 @@ describe('createWriteQueue', () => {
         server.sent = [];
         let cleared: Promise<void> | undefined;
         server.reply = async (sent) => {
-            cleared = queue.clear();
+            cleared = context.storage.clear();
             await cleared;
             return accept(sent);
         };
@@ -452,6 +454,35 @@ describe('createWriteQueue', () => {
         expect(server.sent).toHaveLength(1);
         expect(queue.pending.get()).toEqual([]);
         expect(queue.lastError.get()).toBeNull();
-        expect(JSON.parse(storage.data.get(QUEUE_KEY)!)).toEqual({ v: 1, data: [] });
+        expect(storage.data.size).toBe(0);
+    });
+
+    it('answers at once when the queue is cleared while a write waits', async () => {
+        vi.useFakeTimers();
+        const { context, queue } = setup(
+            ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+        );
+        const submitted = queue.submit(create());
+        await vi.advanceTimersByTimeAsync(0);
+        await context.storage.clear();
+        expect(await submitted).toMatchObject({ status: 'queued' });
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('reports a refusal once, also when the caller stops waiting while it is being removed', async () => {
+        vi.useFakeTimers();
+        const { queue, server, storage, logger } = setup();
+        server.reply = () => refuse(403, 'FORBIDDEN');
+        const set = storage.set;
+        let writes = 0;
+        vi.spyOn(storage, 'set').mockImplementation(async (key, value) => {
+            if (key === QUEUE_KEY && ++writes === 2) await new Promise((resolve) => setTimeout(resolve, 9_000));
+            await set(key, value);
+        });
+        const submitted = queue.submit(create());
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await submitted).toMatchObject({ status: 'queued' });
+        expect(queue.lastError.get()).toMatchObject({ code: 'FORBIDDEN' });
+        expect(logger.warn).toHaveBeenCalledOnce();
     });
 });

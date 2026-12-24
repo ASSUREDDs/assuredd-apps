@@ -14,6 +14,12 @@ export interface DeliveryStateAccess {
     change(update: (state: DeliveryState) => DeliveryState): Promise<DeliveryState>;
 }
 
+export interface DeliverySenderEvents {
+    sent(): void;
+    refused(error: AssureddError): void;
+    visitDropped(): void;
+}
+
 interface StepRequest {
     path: string;
     body: unknown;
@@ -96,7 +102,7 @@ export function createDeliverySender(
     http: HttpClient,
     { read, change }: DeliveryStateAccess,
     chunks: PointChunks,
-    onVisitRefused: () => void,
+    events: DeliverySenderEvents,
 ): () => Promise<void> {
     const { logger } = context;
     const timeoutMs = Math.min(DELIVERY_REQUEST_TIMEOUT_MS, context.requestTimeoutMs);
@@ -104,20 +110,24 @@ export function createDeliverySender(
     const send = async ({ path, body, idempotencyKey, schema }: StepRequest): Promise<Outcome> => {
         if (context.destroyed) return 'unreachable';
         try {
-            await http.request({ method: 'POST', path, body, idempotencyKey, schema, timeoutMs });
+            await http.request({ method: 'POST', path, body, idempotencyKey, schema, timeoutMs, isQueued: true });
             return 'sent';
         } catch (error) {
             const outcome = outcomeOf(error);
-            if (outcome === 'refused') logger.warn(`The server refused delivery data (${path}) and it was dropped`, error);
+            if (outcome === 'refused') {
+                logger.warn(`The server refused delivery data (${path}) and it was dropped`, error);
+                events.refused(error as AssureddError);
+            }
             if (outcome === 'failed') logger.warn(`Sending delivery data (${path}) failed and will be retried`, error);
             return outcome;
         }
     };
 
-    const sendVisit = async (id: string): Promise<Outcome> => {
+    const sendVisit = async (id: string, session: AbortSignal): Promise<Outcome> => {
         for (;;) {
             const visit = (await read()).visits[id];
             const step = visit && (await nextStep(visit, chunks));
+            if (session.aborted) return 'unreachable';
             if (!step) return 'sent';
 
             const outcome = step.request ? await send(step.request) : 'sent';
@@ -125,18 +135,20 @@ export function createDeliverySender(
             if (outcome === 'refused' && !visit.isStartSent) {
                 for (const chunk of (await read()).visits[id]?.chunks ?? []) await chunks.remove(chunk);
                 await change((state) => withoutVisit(state, id));
-                onVisitRefused();
+                events.visitDropped();
                 return outcome;
             }
+            if (step.request && outcome === 'sent' && !session.aborted) events.sent();
             await step.cleanup?.();
             await change((state) => (state.visits[id] ? withVisit(state, step.afterSent(state.visits[id])) : state));
         }
     };
 
     return createSingleFlight(async () => {
+        const { session } = context.storage;
         let isComplete = true;
         for (const id of Object.keys((await read()).visits)) {
-            const outcome = await sendVisit(id);
+            const outcome = await sendVisit(id, session);
             if (outcome === 'unreachable') return false;
             if (outcome === 'failed') isComplete = false;
         }

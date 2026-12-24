@@ -21,5 +21,6 @@ export type {
 export type { RouteState, RouteWatcher, RouteWatchOptions } from './route-watcher';
 export type { RouteBuildRequest, RoutesModule } from './routes';
 export type { ReadableStore } from './store';
+export type { SyncModule, SyncStatus } from './sync';
 export type { WriteResult } from './write-queue';
 export type * from '@app/contracts';
