@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { createAssureddClient, createClientContext, DEFAULT_REQUEST_TIMEOUT_MS } from './client';
 import { createTestSetup } from './testing';
 
 describe('createClientContext', () => {
     it('takes the adapters and defaults from the options', () => {
-        const { options, storage, location, network, clock } = createTestSetup();
+        const { options, location, network, clock } = createTestSetup();
         const context = createClientContext(options);
 
         expect(context.baseUrl).toBe('https://api.test');
-        expect(context.storage).toBe(storage);
+        expect(context.storage.namespace).toBe('default');
         expect(context.location).toBe(location);
         expect(context.network).toBe(network);
         expect(context.requestTimeoutMs).toBe(DEFAULT_REQUEST_TIMEOUT_MS);
@@ -61,6 +62,24 @@ describe('createClientContext', () => {
         expect(() => createClientContext(noAuth)).toThrow(/getAccessToken/);
         expect(() => createClientContext(noStorage)).toThrow(/storage/);
         expect(() => createClientContext(brokenStorage)).toThrow(/storage/);
+    });
+
+    it('keeps each courier in its own storage namespace', async () => {
+        const { options, storage } = createTestSetup();
+        const first = createClientContext({ ...options, courierId: 'courier-1' });
+        const second = createClientContext({ ...options, courierId: 'courier-2' });
+        const definition = { schema: z.number(), fallback: 0 };
+
+        await first.storage.entry('counter', definition).update(() => 1);
+
+        expect(first.storage.namespace).toBe('courier-1');
+        expect(await second.storage.entry('counter', definition).read()).toBe(0);
+        expect([...storage.data.keys()]).toContain('assuredd:courier-1:counter');
+    });
+
+    it.each(['', '   ', 42])('rejects courierId %j', (courierId) => {
+        const { options } = createTestSetup({ courierId: courierId as string });
+        expect(() => createClientContext(options)).toThrow(/courierId/);
     });
 
     it('runs cleanups once on destroy, newest first, and keeps going when one throws', () => {

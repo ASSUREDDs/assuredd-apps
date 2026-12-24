@@ -29,7 +29,7 @@ const storage: KeyValueStorage = {
 const auth: TokenProvider = { getAccessToken: async () => 'token-from-the-host-app' };
 const platform: PlatformAdapters = { storage };
 
-const client: AssureddClient = createAssureddClient({ baseUrl: 'https://api.example.com', auth, platform });
+const client: AssureddClient = createAssureddClient({ baseUrl: 'https://api.example.com', auth, platform, courierId: 'courier-1' });
 check(typeof client.destroy === 'function', 'the client has destroy()');
 client.destroy();
 client.destroy();

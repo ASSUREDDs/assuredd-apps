@@ -1,7 +1,8 @@
 import { API_BASE_PATH } from '@app/contracts';
 
 import type { TokenProvider } from './auth';
-import type { KeyValueStorage, LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
+import { createDurableStorage, type DurableStorage } from './durable';
+import type { LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
 import { defaultRandomUUID } from './uuid';
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
@@ -10,6 +11,7 @@ export interface AssureddClientOptions {
     baseUrl: string;
     auth: TokenProvider;
     platform: PlatformAdapters;
+    courierId?: string;
     requestTimeoutMs?: number;
     logger?: Logger;
 }
@@ -21,7 +23,7 @@ export interface AssureddClient {
 export interface ClientContext {
     readonly baseUrl: string;
     readonly auth: TokenProvider;
-    readonly storage: KeyValueStorage;
+    readonly storage: DurableStorage;
     readonly location?: LocationUpdates;
     readonly network?: NetworkMonitor;
     readonly clock: () => Date;
@@ -63,15 +65,19 @@ export function createClientContext(options: AssureddClientOptions): ClientConte
     if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) {
         throw new TypeError(`requestTimeoutMs must be a positive number, got ${requestTimeoutMs}`);
     }
+    if (options.courierId !== undefined && (typeof options.courierId !== 'string' || options.courierId.trim() === '')) {
+        throw new TypeError(`courierId must be a non-empty string, got ${JSON.stringify(options.courierId)}`);
+    }
 
     const cleanups: (() => void)[] = [];
     let destroyed = false;
     const logger = options.logger ?? consoleLogger;
+    const durable = createDurableStorage(storage, { namespace: options.courierId, logger });
 
     return {
         baseUrl,
         auth: options.auth,
-        storage,
+        storage: durable,
         location: platform.location,
         network: platform.network,
         clock: platform.clock ?? (() => new Date()),
