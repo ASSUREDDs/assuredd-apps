@@ -46,6 +46,11 @@ interface AssureddClientOptions {
     baseUrl: string;
     auth: TokenProvider;
     platform: PlatformAdapters;
+    /**
+     * Stable id of the signed-in courier in the host's system, e.g. a user id. Only used on the phone,
+     * to keep each courier's pending data apart. Default `"default"`.
+     */
+    courierId?: string;
     /** Default 15 000. Queued writes use a shorter timeout and are retried later. */
     requestTimeoutMs?: number;
     logger?: Logger;
@@ -63,9 +68,9 @@ interface AssureddClient {
 }
 ```
 
-One client per signed-in courier. On sign-out the host calls `client.sync.clear()` and `destroy()`.
+One client per signed-in courier. On sign-out the host calls `client.sync.clear()` and `destroy()`. With `courierId` set, data left by one courier is never sent with another courier's token, even if the host forgets `clear()`.
 
-`createAssureddClient` throws a `TypeError` for invalid options: a `baseUrl` that is not an http(s) origin or that already ends with `/v1`, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, or a timeout that is not a positive number. Without `logger` the SDK writes warnings and errors to `console` with an `[assuredd]` prefix.
+`createAssureddClient` throws a `TypeError` for invalid options: a `baseUrl` that is not an http(s) origin or that already ends with `/v1`, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, a timeout that is not a positive number, or an empty `courierId`. Without `logger` the SDK writes warnings and errors to `console` with an `[assuredd]` prefix.
 
 ### Authorization
 
@@ -129,6 +134,8 @@ interface Logger {
 ```
 
 `sdk-react-native` provides all of them. A host app on another stack implements these interfaces itself.
+
+The SDK keeps its data under keys `assuredd:<courierId>:<name>` (the courier id URL-encoded) plus one index key `assuredd:<courierId>`, so it never touches the host's own keys. Each value is JSON `{ "v": <format version>, "data": … }`; the SDK migrates older versions and treats unreadable or unknown data as empty, with a warning to the logger. Writes to one key run one after another inside the SDK, so a background task and the UI in the same JS runtime cannot overwrite each other's changes.
 
 ### State
 

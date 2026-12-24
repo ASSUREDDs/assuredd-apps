@@ -67,7 +67,8 @@ The test runs outdoors on mobile data, so it needs release builds against an API
 Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41](https://github.com/ASSUREDDs/assuredd-apps/issues/41)–[#52](https://github.com/ASSUREDDs/assuredd-apps/issues/52).
 
 - [x] Package, build and lint boundaries (`packages/sdk-core`, [#41](https://github.com/ASSUREDDs/assuredd-apps/issues/41)).
-- [ ] HTTP client: timeouts, `/v1`, error model, token provider.
+- [x] HTTP client: timeouts, `/v1`, error model, token provider ([#44](https://github.com/ASSUREDDs/assuredd-apps/issues/44)).
+- [x] Durable storage on `KeyValueStorage`: serialized writes per key, namespace per courier, format version, `clear()` ([#45](https://github.com/ASSUREDDs/assuredd-apps/issues/45)).
 - [ ] Idempotency keys, offline write queue and flush.
 - [ ] Obstacles and known obstacles, addresses, entrances.
 - [ ] Route build and route watcher. Today the logic lives in the `useRoute` React hook and has to become a plain class.
