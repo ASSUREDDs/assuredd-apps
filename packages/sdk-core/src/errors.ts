@@ -1,10 +1,5 @@
 import type { ApiErrorIssue } from '@app/contracts';
 
-export const NETWORK_ERROR = 'NETWORK_ERROR';
-export const INVALID_RESPONSE = 'INVALID_RESPONSE';
-export const UNAUTHORIZED = 'UNAUTHORIZED';
-export const OBSTACLE_NOT_FOUND = 'OBSTACLE_NOT_FOUND';
-
 export interface AssureddErrorInit {
     status: number | null;
     code: string;
@@ -13,6 +8,11 @@ export interface AssureddErrorInit {
     details?: Record<string, unknown>;
     cause?: unknown;
 }
+
+export const NETWORK_ERROR = 'NETWORK_ERROR';
+export const INVALID_RESPONSE = 'INVALID_RESPONSE';
+export const UNAUTHORIZED = 'UNAUTHORIZED';
+export const OBSTACLE_NOT_FOUND = 'OBSTACLE_NOT_FOUND';
 
 export class AssureddError extends Error {
     readonly status: number | null;

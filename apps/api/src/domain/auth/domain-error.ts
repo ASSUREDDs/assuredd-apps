@@ -1,13 +1,13 @@
 import { DomainError } from '@domain/shared/domain-error';
 
+export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];
+
 export const AuthErrorCode = {
     InvalidCredentials: 'INVALID_CREDENTIALS',
     EmailAlreadyInUse: 'EMAIL_ALREADY_IN_USE',
     InvalidRefreshToken: 'INVALID_REFRESH_TOKEN',
     UserNotFound: 'USER_NOT_FOUND',
 } as const;
-
-export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];
 
 export class InvalidCredentialsError extends DomainError {
     constructor() {

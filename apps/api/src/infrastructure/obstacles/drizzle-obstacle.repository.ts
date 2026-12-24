@@ -19,7 +19,6 @@ type ObstacleRow = {
     status: ObstacleStatus;
     comment: string | null;
     radius_m: number | null;
-    // Raw `execute` results are not parsed by Drizzle: timestamptz arrives as a string.
     expires_at: string | null;
     created_at: string;
     created_by: string;

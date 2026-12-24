@@ -18,11 +18,6 @@ export type StartDeliveryResult =
     | { ok: true; backgroundGranted: boolean }
     | { ok: false; reason: 'already_active' | 'location_denied' | 'unsupported' | 'failed' };
 
-/**
- * Begins a delivery: asks for location access (including "always", so tracking continues with the screen off),
- * records the visit locally (it is sent as soon as there is a connection) and starts coarse location updates.
- * Without "always" access it still works, but only while the app stays open.
- */
 export async function startDelivery(input: StartDeliveryInput): Promise<StartDeliveryResult> {
     if (!isTrackingSupported) return { ok: false, reason: 'unsupported' };
 
@@ -81,18 +76,15 @@ async function finish(status: 'completed' | 'cancelled'): Promise<void> {
     void syncTracking();
 }
 
-/** The courier says they are at the door. The time since entering the zone is the number the pilot measures. */
 export const markDoorReached = (): Promise<void> => finish('completed');
 
 export const cancelDelivery = (): Promise<void> => finish('cancelled');
 
-/** Removes the finished visit from the screen. Anything not yet sent keeps waiting in the background. */
 export async function dismissDelivery(): Promise<void> {
     await updateState((state) => (state.currentId ? { ...state, currentId: null } : state));
     void syncTracking();
 }
 
-/** After the app was closed or crashed during a delivery: start the location updates again. */
 export async function resumeTracking(): Promise<void> {
     if (!isTrackingSupported) return;
 
@@ -102,6 +94,6 @@ export async function resumeTracking(): Promise<void> {
     try {
         if (!(await areLocationUpdatesRunning())) await startLocationUpdates(visit.enteredAt ? 'near' : 'approach');
     } catch {
-        // Permission was withdrawn: the courier sees that nothing is being recorded and can restart.
+        return;
     }
 }

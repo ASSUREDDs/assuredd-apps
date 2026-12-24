@@ -9,6 +9,18 @@ import { colors } from '@/shared/ui/theme/colors';
 import { UKRAINE_BOUNDS, UKRAINE_MAX_ZOOM, UKRAINE_MIN_ZOOM, ZOOM_STEP, type LngLat } from '../lib/ukraine';
 import { useLocationPermission } from '../model/use-location-permission';
 
+interface MapboxMapProps {
+    center: LngLat;
+    zoom: number;
+    marker?: LngLat;
+    children?: ReactNode;
+    onPress?: (point: LngLat) => void;
+    onLongPress?: (point: LngLat) => void;
+    onBoundsChange?: (bounds: Bounds) => void;
+    fitTo?: LngLat[] | null;
+    fitPadding?: { top: number; bottom: number };
+}
+
 void Mapbox.setAccessToken(MAPBOX_TOKEN);
 
 const LOCATION_PULSING = { isEnabled: true, color: colors.primary, radius: 'accuracy' } as const;
@@ -20,22 +32,6 @@ const MARKER_STYLE = {
     circleStrokeColor: '#ffffff',
 } as const;
 
-interface MapboxMapProps {
-    center: LngLat;
-    zoom: number;
-    marker?: LngLat;
-    /** Layers (obstacles, route, ...) drawn on the map by the screen that owns this map. */
-    children?: ReactNode;
-    onPress?: (point: LngLat) => void;
-    onLongPress?: (point: LngLat) => void;
-    /** Called when the camera stops moving, with the visible area. */
-    onBoundsChange?: (bounds: Bounds) => void;
-    /** When set, the camera frames all of these points. */
-    fitTo?: LngLat[] | null;
-    /** Space the camera keeps free around `fitTo`, for overlays above and below the map. */
-    fitPadding?: { top: number; bottom: number };
-}
-
 const FIT_SIDE_PADDING = 48;
 const FIT_DURATION_MS = 600;
 
@@ -43,7 +39,6 @@ export function MapboxMap({ center, zoom, marker, children, onPress, onLongPress
     const isLocationGranted = useLocationPermission();
     const camera = useRef<Camera>(null);
     const currentZoom = useRef(zoom);
-    // Stable references: new objects on every render make native views re-apply props.
     const cameraSettings = useMemo(() => ({ centerCoordinate: center, zoomLevel: zoom }), [center, zoom]);
     const markerShape = useMemo(
         () =>
@@ -86,7 +81,6 @@ export function MapboxMap({ center, zoom, marker, children, onPress, onLongPress
         [onBoundsChange],
     );
 
-    // A new array with the same points must not move the camera again.
     const fitKey = fitTo && fitTo.length > 0 ? fitTo.map((p) => `${p[0]},${p[1]}`).join(';') : null;
     const fitTop = fitPadding?.top ?? FIT_SIDE_PADDING;
     const fitBottom = fitPadding?.bottom ?? FIT_SIDE_PADDING;
@@ -100,7 +94,6 @@ export function MapboxMap({ center, zoom, marker, children, onPress, onLongPress
             [fitTop, FIT_SIDE_PADDING, fitBottom, FIT_SIDE_PADDING],
             FIT_DURATION_MS,
         );
-        // `fitKey` stands for `fitTo`.
     }, [fitKey, fitTop, fitBottom]);
 
     const zoomBy = useCallback(

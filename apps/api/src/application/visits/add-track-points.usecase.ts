@@ -6,15 +6,14 @@ import type { TrackPoint } from '@domain/visits/visit.entity';
 import { VISIT_REPOSITORY, type VisitRepository } from '@domain/visits/visit.repository';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
-/** A phone clock slightly ahead of the server is normal; a timestamp hours ahead is not a real point. */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
-
 export interface AddTrackPointsInput {
     tenantId: string;
     courierId: string;
     visitId: string;
     points: TrackPoint[];
 }
+
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class AddTrackPointsUseCase {

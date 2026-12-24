@@ -17,8 +17,6 @@ import { ApiHeader } from '@nestjs/swagger';
 import type { AccessTokenPayload } from '@application/auth/ports/token.port';
 import { IDEMPOTENCY_STORE, type IdempotencyStore } from '@application/shared/ports/idempotency-store.port';
 
-export const IDEMPOTENCY_HEADER = 'idempotency-key';
-
 interface HttpRequestLike {
     method: string;
     originalUrl: string;
@@ -32,11 +30,8 @@ interface HttpResponseLike {
     status(code: number): this;
 }
 
-/**
- * Makes a mutating endpoint safe to retry. The client sends a unique `Idempotency-Key`
- * per logical operation; a retry with the same key and body replays the first response
- * instead of running the handler again. Must run after JwtAuthGuard (keys are per user).
- */
+export const IDEMPOTENCY_HEADER = 'idempotency-key';
+
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
     constructor(@Inject(IDEMPOTENCY_STORE) private readonly store: IdempotencyStore) {}

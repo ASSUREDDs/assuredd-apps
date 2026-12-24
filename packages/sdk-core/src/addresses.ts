@@ -2,11 +2,11 @@ import { AddressListResponseSchema, type AddressSuggestion, type LngLat } from '
 
 import type { HttpClient } from './http';
 
-export const MIN_ADDRESS_QUERY_LENGTH = 2;
-
 export interface AddressesModule {
     search(query: string, options?: { near?: LngLat; signal?: AbortSignal }): Promise<AddressSuggestion[]>;
 }
+
+export const MIN_ADDRESS_QUERY_LENGTH = 2;
 
 export function createAddressesModule(http: HttpClient): AddressesModule {
     return {

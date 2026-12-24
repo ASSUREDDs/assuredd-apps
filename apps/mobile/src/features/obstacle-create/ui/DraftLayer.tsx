@@ -7,7 +7,6 @@ import { colors } from '@/shared/ui/theme/colors';
 
 import { useObstacleDraft } from '../model/draft.store';
 
-/** Previews the obstacle being added: the zone and the chosen point. Must be rendered inside a map. */
 export function DraftLayer() {
     const point = useObstacleDraft((s) => s.point);
     const radiusM = useObstacleDraft((s) => s.radiusM);

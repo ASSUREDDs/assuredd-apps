@@ -4,7 +4,6 @@ import { fileStorage } from '@/shared/lib/file-storage';
 
 const CACHE_NAME = 'session-user';
 
-/** The last known profile, so the app can open without a connection. Not a secret: tokens live in SecureStore. */
 export async function saveCachedUser(user: User): Promise<void> {
     await fileStorage.setItem(CACHE_NAME, JSON.stringify(user));
 }

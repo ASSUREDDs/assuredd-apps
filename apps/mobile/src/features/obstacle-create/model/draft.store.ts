@@ -6,16 +6,12 @@ import { createIdempotencyKey } from '@/shared/lib/idempotency-key';
 
 export type DraftStep = 'idle' | 'kind' | 'place';
 
-export const RADIUS_OPTIONS_M = [10, 20, 40] as const;
-const DEFAULT_RADIUS_M = 15;
-
 interface DraftState {
     step: DraftStep;
     kind: ObstacleKind | null;
     point: LngLat | null;
     radiusM: number;
     comment: string;
-    /** Created when the user starts, kept for every retry of this one obstacle. */
     idempotencyKey: string | null;
     start: () => void;
     chooseKind: (kind: ObstacleKind) => void;
@@ -24,6 +20,9 @@ interface DraftState {
     setComment: (comment: string) => void;
     cancel: () => void;
 }
+
+export const RADIUS_OPTIONS_M = [10, 20, 40] as const;
+const DEFAULT_RADIUS_M = 15;
 
 const EMPTY = {
     step: 'idle' as DraftStep,

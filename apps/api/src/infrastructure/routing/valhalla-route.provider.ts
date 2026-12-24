@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -7,19 +6,10 @@ import type { RouteProvider, RouteQuery, RouteResult } from '@domain/routing/rou
 import type { Env } from '@infrastructure/config';
 
 import { decodePolyline } from './polyline';
+import { ValhallaErrorSchema, ValhallaTripSchema } from './valhalla-route.schema';
 
 const REQUEST_TIMEOUT_MS = 10_000;
-/** Valhalla's "No path could be found for input". */
 const NO_PATH_ERROR_CODE = 442;
-
-const TripSchema = z.object({
-    trip: z.object({
-        summary: z.object({ length: z.number(), time: z.number() }),
-        legs: z.array(z.object({ shape: z.string() })).min(1),
-    }),
-});
-
-const ErrorSchema = z.object({ error_code: z.number().optional() });
 
 @Injectable()
 export class ValhallaRouteProvider implements RouteProvider {
@@ -53,12 +43,11 @@ export class ValhallaRouteProvider implements RouteProvider {
         const payload: unknown = await response.json().catch(() => null);
 
         if (!response.ok) {
-            // 400 with code 442 is a normal answer ("no path"), everything else is a router problem.
-            if (response.status === 400 && ErrorSchema.safeParse(payload).data?.error_code === NO_PATH_ERROR_CODE) return null;
+            if (response.status === 400 && ValhallaErrorSchema.safeParse(payload).data?.error_code === NO_PATH_ERROR_CODE) return null;
             throw new RoutingUnavailableError(`Valhalla answered ${response.status}`);
         }
 
-        const parsed = TripSchema.safeParse(payload);
+        const parsed = ValhallaTripSchema.safeParse(payload);
         if (!parsed.success) throw new RoutingUnavailableError('Unexpected response from Valhalla');
 
         const { summary, legs } = parsed.data.trip;

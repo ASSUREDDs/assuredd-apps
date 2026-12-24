@@ -1,16 +1,13 @@
 import { API_BASE_PATH } from '@app/contracts';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import { API_URL } from '../config/env';
 import { ApiError } from './errors';
 
 export { ApiError, isNetworkError, isTransientError } from './errors';
 
-export const NoContentSchema = z.null();
-
 interface RequestOptions extends RequestInit {
     accessToken?: string;
-    /** Overrides the default 15 s. Writes that can be queued for later use a shorter one. */
     timeoutMs?: number;
 }
 

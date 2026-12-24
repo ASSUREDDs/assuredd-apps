@@ -11,10 +11,6 @@ import { colors } from '@/shared/ui/theme/colors';
 
 import { RADIUS_OPTIONS_M, useObstacleDraft } from '../model/draft.store';
 
-/**
- * The add flow in three taps: pick a type, tap the place on the map, send.
- * Radius and comment are optional extras on the second step.
- */
 export function DraftPanel() {
     const { t } = useTranslation();
     const [showComment, setShowComment] = useState(false);
@@ -34,8 +30,6 @@ export function DraftPanel() {
     function submit() {
         if (!draft.kind || !draft.point || !draft.idempotencyKey) return;
 
-        // The hook waits for the obstacle list to refresh before this succeeds, so the new marker
-        // is already on the map when the panel closes.
         create.mutate(
             {
                 input: {

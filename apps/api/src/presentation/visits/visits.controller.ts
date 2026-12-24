@@ -71,7 +71,6 @@ export class VisitsController {
         return toResponse(result.value);
     }
 
-    // The first report of an event wins and a finished visit does not change, so repeating this is harmless.
     @Post(':id/events')
     @HttpCode(HttpStatus.OK)
     @ApiOkResponse({ type: VisitDto })

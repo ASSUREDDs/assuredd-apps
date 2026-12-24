@@ -1,17 +1,6 @@
 import type { LngLat } from '@domain/shared/geo';
 
-export const VisitStatus = {
-    Active: 'active',
-    Completed: 'completed',
-    Cancelled: 'cancelled',
-} as const;
 export type VisitStatus = (typeof VisitStatus)[keyof typeof VisitStatus];
-
-export const VisitEventType = {
-    ArrivedAtHouse: 'arrived_at_house',
-    ReachedDoor: 'reached_door',
-    Cancelled: 'cancelled',
-} as const;
 export type VisitEventType = (typeof VisitEventType)[keyof typeof VisitEventType];
 
 export interface NewVisit {
@@ -40,3 +29,15 @@ export interface TrackPoint {
     position: LngLat;
     accuracyM: number | null;
 }
+
+export const VisitStatus = {
+    Active: 'active',
+    Completed: 'completed',
+    Cancelled: 'cancelled',
+} as const;
+
+export const VisitEventType = {
+    ArrivedAtHouse: 'arrived_at_house',
+    ReachedDoor: 'reached_door',
+    Cancelled: 'cancelled',
+} as const;

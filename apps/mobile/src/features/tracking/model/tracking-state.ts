@@ -11,7 +11,6 @@ export interface PendingEvent {
     at: string;
 }
 
-/** One delivery visit as the phone knows it, with everything the server has not received yet. */
 export interface TrackedVisit {
     visitId: string;
     userId: string;
@@ -19,9 +18,7 @@ export interface TrackedVisit {
     label: string | null;
     startedAt: string;
     status: VisitStatus;
-    /** The server knows this visit exists. Events and points can only be sent after that. */
     startSent: boolean;
-    /** First fix inside the zone around the address. */
     enteredAt: string | null;
     doorAt: string | null;
     lastRecordedAt: string | null;
@@ -31,7 +28,6 @@ export interface TrackedVisit {
 
 export interface TrackingState {
     visits: Record<string, TrackedVisit>;
-    /** The visit the courier sees on screen; the others are only waiting to be delivered. */
     currentId: string | null;
 }
 
@@ -51,16 +47,19 @@ function isTrackingState(value: unknown): value is TrackingState {
     return typeof value === 'object' && value !== null && 'visits' in value && typeof (value as TrackingState).visits === 'object';
 }
 
-/** Reads the saved state once per JS runtime; later reads use memory. */
+async function readSaved(): Promise<unknown> {
+    try {
+        const raw = await fileStorage.getItem(STORAGE_NAME);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+}
+
 export function ensureLoaded(): Promise<void> {
     loaded ??= (async () => {
-        try {
-            const raw = await fileStorage.getItem(STORAGE_NAME);
-            const parsed: unknown = raw ? JSON.parse(raw) : null;
-            if (isTrackingState(parsed)) snapshot = parsed;
-        } catch {
-            // A damaged file is treated as empty rather than blocking tracking.
-        }
+        const saved = await readSaved();
+        if (isTrackingState(saved)) snapshot = saved;
         notify();
     })();
     return loaded;
@@ -71,10 +70,6 @@ export async function getState(): Promise<TrackingState> {
     return snapshot;
 }
 
-/**
- * Changes the state. Changes run one after another (the background task and the screen can both write),
- * and each one is saved to disk before the next starts, so a crash loses at most the change in progress.
- */
 export function updateState(change: (state: TrackingState) => TrackingState): Promise<TrackingState> {
     const run = queue.then(async () => {
         await ensureLoaded();
@@ -112,12 +107,10 @@ export function getSnapshot(): TrackingState {
     return snapshot;
 }
 
-/** Whether anything is still waiting to be sent. */
 export function hasUnsent(state: TrackingState): boolean {
     return Object.values(state.visits).some((v) => !v.startSent || v.events.length > 0 || v.points.length > 0);
 }
 
-/** Drops finished visits that are fully delivered and no longer on screen. */
 export function withoutDelivered(state: TrackingState): TrackingState {
     const visits: Record<string, TrackedVisit> = {};
     for (const [id, visit] of Object.entries(state.visits)) {

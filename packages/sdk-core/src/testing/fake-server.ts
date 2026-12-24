@@ -11,17 +11,17 @@ export interface SentRequest {
 
 export type Reply = (sent: SentRequest) => Response | Promise<Response>;
 
-export const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-
-export const refuse = (status: number, code: string) => json(status, { code, message: code });
-
-export const offline: Reply = () => Promise.reject(new TypeError('Network request failed'));
-
 export interface FakeServer {
     reply: Reply;
     sent: SentRequest[];
     fetch: typeof fetch;
 }
+
+export const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+export const refuse = (status: number, code: string) => json(status, { code, message: code });
+
+export const offline: Reply = () => Promise.reject(new TypeError('Network request failed'));
 
 export function createFakeServer(reply: Reply): FakeServer {
     const server: FakeServer = {

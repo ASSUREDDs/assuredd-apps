@@ -4,6 +4,10 @@ import { useMemo } from 'react';
 
 import { colors } from '@/shared/ui/theme/colors';
 
+interface RouteLayerProps {
+    plan: RoutePlan;
+}
+
 const CASING_STYLE = { lineColor: '#ffffff', lineWidth: 8, lineCap: 'round', lineJoin: 'round' } as const;
 const LINE_STYLE = { lineColor: colors.primaryPressed, lineWidth: 5, lineCap: 'round', lineJoin: 'round' } as const;
 const DESTINATION_STYLE = {
@@ -13,11 +17,6 @@ const DESTINATION_STYLE = {
     circleStrokeColor: '#ffffff',
 } as const;
 
-interface RouteLayerProps {
-    plan: RoutePlan;
-}
-
-/** The walking route and its destination (the entrance, when the house has a known one). Must be rendered inside a map. */
 export function RouteLayer({ plan }: RouteLayerProps) {
     const line = useMemo(
         () => ({ type: 'Feature' as const, properties: {}, geometry: plan.geometry }),

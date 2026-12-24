@@ -9,12 +9,6 @@ import { distanceM, type LngLat } from '@domain/shared/geo';
 import { err, ok, type Result } from '@domain/shared/result';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
-/** Routes that start or end near a house snap to its known entrance within this distance. */
-const ENTRANCE_SNAP_RADIUS_M = 30;
-const MAX_DISTANCE_M = 15_000;
-/** Each pass adds the obstacles a detour runs into; a few passes are enough for a courtyard. */
-const MAX_PASSES = 4;
-
 export interface BuildRouteInput {
     tenantId: string;
     from: LngLat;
@@ -30,6 +24,10 @@ export interface RoutePlan extends RouteResult {
 }
 
 export type BuildRouteError = RouteNotFoundError | RouteBlockedError | RouteTooLongError | RoutingUnavailableError;
+
+const ENTRANCE_SNAP_RADIUS_M = 30;
+const MAX_DISTANCE_M = 15_000;
+const MAX_PASSES = 4;
 
 export function routeVersion(destination: LngLat, avoidedIds: string[]): string {
     return createHash('sha256')
@@ -53,7 +51,6 @@ export class BuildRouteUseCase {
         const now = this.clock.now();
         const destination = await this.resolveDestination(input);
 
-        // Obstacles that cover the start or the door are reported, not avoided: the courier must get there.
         const warnings = await this.obstacles.findAtPoints(input.tenantId, [input.from, destination.point], now);
         const avoided = new Map<string, RouteObstacle>();
         const exempt = new Set(warnings.map((o) => o.id));
@@ -93,7 +90,6 @@ export class BuildRouteUseCase {
             throw error;
         }
 
-        // Every detour keeps running into new obstacles: treat the area as blocked.
         return err(new RouteBlockedError([...avoided.keys()]));
     }
 

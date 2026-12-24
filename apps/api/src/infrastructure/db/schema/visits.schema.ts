@@ -7,7 +7,6 @@ import { users } from './users.schema';
 export const deliveryVisits = pgTable(
     'delivery_visits',
     {
-        // Created on the phone, so starting a visit is safe to repeat and works offline.
         id: uuid('id').primaryKey(),
         tenantId: uuid('tenant_id')
             .notNull()
@@ -27,7 +26,6 @@ export const deliveryVisits = pgTable(
     (table) => [index('delivery_visits_tenant_started_idx').on(table.tenantId, table.startedAt)],
 );
 
-/** Raw GPS points. Deleted after the retention period; the visit row keeps the numbers. */
 export const trackPoints = pgTable(
     'track_points',
     {
@@ -46,7 +44,6 @@ export const trackPoints = pgTable(
         accuracyM: real('accuracy_m'),
     },
     (table) => [
-        // The same point sent twice (a retried batch) is stored once.
         unique('track_points_visit_time_unique').on(table.visitId, table.recordedAt),
         index('track_points_recorded_at_idx').on(table.recordedAt),
     ],

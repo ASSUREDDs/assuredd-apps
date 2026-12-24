@@ -17,16 +17,20 @@ import { indexCities, searchCities, type City, type IndexedCity } from '@/shared
 import { loadUkrainianCities } from '@/shared/lib/ukraine-cities';
 import { colors } from '@/shared/ui/theme/colors';
 
-/** How many rows are rendered at once; more are added as the list is scrolled. */
-const PAGE_SIZE = 30;
-
 interface CityFieldProps {
     value: string;
     error?: string;
     onSelect: (city: City) => void;
 }
 
-/** A field that opens a searchable list of every city in Ukraine. */
+interface CityPickerProps {
+    selectedName: string;
+    onClose: () => void;
+    onSelect: (city: City) => void;
+}
+
+const PAGE_SIZE = 30;
+
 export function CityField({ value, error, onSelect }: CityFieldProps) {
     const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
@@ -60,12 +64,6 @@ export function CityField({ value, error, onSelect }: CityFieldProps) {
     );
 }
 
-interface CityPickerProps {
-    selectedName: string;
-    onClose: () => void;
-    onSelect: (city: City) => void;
-}
-
 function CityPicker({ selectedName, onClose, onSelect }: CityPickerProps) {
     const { t } = useTranslation();
     const [index, setIndex] = useState<IndexedCity[] | null>(null);
@@ -73,7 +71,6 @@ function CityPicker({ selectedName, onClose, onSelect }: CityPickerProps) {
     const [limit, setLimit] = useState(PAGE_SIZE);
     const deferredQuery = useDeferredValue(query);
 
-    // Build the search index after the sheet has slid in, with a loader in the meantime.
     useEffect(() => {
         const task = InteractionManager.runAfterInteractions(() => setIndex(indexCities(loadUkrainianCities())));
         return () => task.cancel();

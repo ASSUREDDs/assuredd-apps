@@ -23,7 +23,6 @@ import { RoutesController } from './routes.controller';
         BuildRouteUseCase,
         CheckRouteUseCase,
         DomainErrorHttpMapper,
-        // The router is chosen here: swap ValhallaRouteProvider for our own algorithm later.
         { provide: ROUTE_PROVIDER, useClass: ValhallaRouteProvider },
         DrizzleEntranceRepository,
         { provide: ROUTE_OBSTACLE_SOURCE, useClass: DrizzleRouteObstacleSource },

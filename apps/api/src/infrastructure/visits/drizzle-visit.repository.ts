@@ -6,7 +6,6 @@ import type { NewVisit, TrackPoint, Visit, VisitEventType, VisitStatus } from '@
 import type { VisitRepository } from '@domain/visits/visit.repository';
 import { type Database, DB } from '@infrastructure/db';
 
-// Raw `execute` results are not parsed by Drizzle: timestamptz arrives as a string and counts as text.
 type VisitRow = {
     id: string;
     lng: number;
@@ -56,7 +55,6 @@ export class DrizzleVisitRepository implements VisitRepository {
             RETURNING id`);
         if (inserted.rows.length > 0) return 'created';
 
-        // The id exists already: a repeat from the same courier, or somebody else's visit.
         const owner = await this.db.execute<{ courier_id: string; tenant_id: string }>(
             sql`SELECT courier_id, tenant_id FROM delivery_visits WHERE id = ${visit.id}::uuid`,
         );
@@ -76,7 +74,6 @@ export class DrizzleVisitRepository implements VisitRepository {
         const own = sql`id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND courier_id = ${courierId}::uuid AND status = 'active'`;
         const when = sql`${at}::timestamptz`;
 
-        // Only an active visit changes; a finished one answers with what it already has.
         switch (type) {
             case 'arrived_at_house':
                 await this.db.execute(sql`UPDATE delivery_visits SET arrived_at = COALESCE(arrived_at, ${when}) WHERE ${own}`);

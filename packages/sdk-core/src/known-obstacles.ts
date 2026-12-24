@@ -3,9 +3,6 @@ import type { LngLat, Obstacle, ObstacleKind, ObstacleVote } from '@app/contract
 import { distanceM } from './geo';
 import type { AppliedWrite, QueuedWrite } from './write-queue';
 
-export const MAX_KNOWN_OBSTACLES = 400;
-export const SERVER_SEARCH_LIMIT = 200;
-
 export type SearchArea =
     | { type: 'bbox'; west: number; south: number; east: number; north: number }
     | { type: 'radius'; center: LngLat; radiusM: number };
@@ -16,6 +13,9 @@ export interface ObstacleFilter {
     area: SearchArea;
     kinds?: readonly ObstacleKind[];
 }
+
+export const MAX_KNOWN_OBSTACLES = 400;
+export const SERVER_SEARCH_LIMIT = 200;
 
 const newestFirst = (a: Obstacle, b: Obstacle) => b.createdAt.localeCompare(a.createdAt);
 

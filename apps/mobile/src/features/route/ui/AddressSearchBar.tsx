@@ -9,9 +9,7 @@ import { colors } from '@/shared/ui/theme/colors';
 import { useAddressSearch } from '../model/use-address-search';
 
 interface AddressSearchBarProps {
-    /** Biases the results toward where the courier is. */
     near: LngLat | null;
-    /** Text for a destination set some other way (a long press on the map). */
     destinationLabel: string | null;
     onSelect: (address: AddressSuggestion) => void;
     onClear: () => void;

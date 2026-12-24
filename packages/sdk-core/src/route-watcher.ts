@@ -6,12 +6,6 @@ import type { HttpClient } from './http';
 import type { Notifier } from './notifier';
 import { createStore, type ReadableStore,readonly } from './store';
 
-export const ROUTE_CHECK_INTERVAL_MS = 25_000;
-export const ROUTE_RETRY_INTERVAL_MS = 5_000;
-export const POSITION_POLL_INTERVAL_MS = 1_000;
-export const SLOW_CHECK_MS = 400;
-const MAX_KNOWN_AVOIDED = 100;
-
 export interface RouteWatchOptions {
     to: LngLat;
     from: () => LngLat | null;
@@ -39,6 +33,12 @@ interface RouteAnswer {
 }
 
 type Rerun = 'never' | 'if_failed' | 'always';
+
+export const ROUTE_CHECK_INTERVAL_MS = 25_000;
+export const ROUTE_RETRY_INTERVAL_MS = 5_000;
+export const POSITION_POLL_INTERVAL_MS = 1_000;
+export const SLOW_CHECK_MS = 400;
+const MAX_KNOWN_AVOIDED = 100;
 
 const INITIAL_STATE: RouteState = { status: 'loading', plan: null, error: null, notice: null, isUpdating: false };
 

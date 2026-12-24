@@ -6,16 +6,16 @@ import {
     type Obstacle,
     ObstacleSchema,
     type ObstacleVote,
-    ObstacleVoteSchema,
 } from '@app/contracts';
-import { z } from 'zod';
 
 import type { ClientContext } from './client';
 import type { DurableEntryDefinition } from './durable';
 import { AssureddError, isUndelivered, OBSTACLE_NOT_FOUND } from './errors';
-import { type HttpClient, NoContentSchema } from './http';
+import type { HttpClient } from './http';
+import { NoContentSchema } from './http-schemas';
 import { createSingleFlight } from './single-flight';
 import { createStore, type ReadableStore, readonly } from './store';
+import { QueuedWritesSchema } from './write-queue-schemas';
 
 export type WriteAction =
     | { type: 'create_obstacle'; input: CreateObstacleRequest }
@@ -60,18 +60,8 @@ type DrainOutcome = 'empty' | 'waiting';
 export const QUEUED_WRITE_TIMEOUT_MS = 8_000;
 export const LOCAL_ID_PREFIX = 'local:';
 
-const queuedFields = { localId: z.string(), idempotencyKey: z.string(), createdAt: z.string() };
-const requestBody = <T>() => z.custom<T>((value) => typeof value === 'object' && value !== null);
-
 const queueDefinition: DurableEntryDefinition<readonly QueuedWrite[]> = {
-    schema: z.array(
-        z.discriminatedUnion('type', [
-            z.object({ type: z.literal('create_obstacle'), input: requestBody<CreateObstacleRequest>(), ...queuedFields }),
-            z.object({ type: z.literal('vote_obstacle'), obstacleId: z.string(), vote: ObstacleVoteSchema, ...queuedFields }),
-            z.object({ type: z.literal('remove_obstacle'), obstacleId: z.string(), ...queuedFields }),
-            z.object({ type: z.literal('create_entrance'), input: requestBody<CreateEntranceRequest>(), ...queuedFields }),
-        ]),
-    ),
+    schema: QueuedWritesSchema,
     fallback: [],
 };
 

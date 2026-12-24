@@ -1,6 +1,5 @@
 import type { LngLat } from '@domain/shared/geo';
 
-/** Decodes an encoded polyline (Valhalla uses precision 6) into [lng, lat] pairs. */
 export function decodePolyline(encoded: string, precision = 6): LngLat[] {
     const factor = 10 ** precision;
     const points: LngLat[] = [];

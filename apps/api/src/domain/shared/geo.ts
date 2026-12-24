@@ -1,9 +1,7 @@
-/** [longitude, latitude], the GeoJSON order. */
 export type LngLat = [number, number];
 
 const EARTH_RADIUS_M = 6_371_000;
 
-/** Great-circle distance in meters. */
 export function distanceM(a: LngLat, b: LngLat): number {
     const rad = Math.PI / 180;
     const dLat = (b[1] - a[1]) * rad;

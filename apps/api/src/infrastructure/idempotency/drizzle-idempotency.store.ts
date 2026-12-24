@@ -5,7 +5,6 @@ import type { IdempotencyClaim, IdempotencyStore } from '@application/shared/por
 import { type Database, DB } from '@infrastructure/db';
 import { idempotencyKeys } from '@infrastructure/db/schema';
 
-// A request that claimed a key but never completed (process crash) can be taken over after this.
 const STALE_IN_FLIGHT_MS = 60_000;
 
 @Injectable()
@@ -25,7 +24,6 @@ export class DrizzleIdempotencyStore implements IdempotencyStore {
             .from(idempotencyKeys)
             .where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key)))
             .limit(1);
-        // Row vanished between the insert and the select (released): let the caller retry the claim.
         if (!row) return this.claim(userId, key, requestHash);
 
         if (row.requestHash !== requestHash) return { state: 'mismatch' };

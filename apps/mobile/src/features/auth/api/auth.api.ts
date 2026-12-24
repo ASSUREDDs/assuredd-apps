@@ -8,7 +8,8 @@ import {
 } from '@app/contracts';
 
 import { authorizedRequest } from '@/shared/api/authorized-request';
-import { NoContentSchema, request } from '@/shared/api/http';
+import { request } from '@/shared/api/http';
+import { NoContentSchema } from '@/shared/api/http.schema';
 import { getTokens } from '@/shared/api/token-storage';
 
 export function registerRequest(input: RegisterRequest): Promise<RegisterResponse> {

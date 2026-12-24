@@ -9,7 +9,6 @@ import { colors } from '@/shared/ui/theme/colors';
 
 interface ObstacleCardProps {
     obstacle: Obstacle;
-    /** The author can take their own obstacle down at once. */
     canRemove: boolean;
     isBusy: boolean;
     hasError: boolean;
