@@ -1,7 +1,9 @@
 import {
+    type AddressSuggestion,
     type AssureddClient,
     AssureddError,
     createAssureddClient,
+    type Entrance,
     isNetworkError,
     isTransientError,
     type KeyValueStorage,
@@ -62,6 +64,11 @@ async function main(): Promise<void> {
     const area: SearchArea = { type: 'radius', center: [24.03, 49.84], radiusM: 300 };
     const searchError: unknown = await client.obstacles.search(area).catch((error: unknown) => error);
     check(isNetworkError(searchError), 'a search without network and known obstacles fails with a network error');
+
+    const door: WriteResult<Entrance> = await client.entrances.create({ house: [24.03, 49.84], entrance: [24.031, 49.84] });
+    check(door.status === 'queued', 'an entrance created offline is queued');
+    const suggestions: AddressSuggestion[] = await client.addresses.search(' a ');
+    check(suggestions.length === 0, 'a query that is too short finds nothing');
 
     client.destroy();
     client.destroy();

@@ -1,8 +1,10 @@
 import { API_BASE_PATH, ApiErrorResponseSchema } from '@app/contracts';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import type { ClientContext } from './client';
 import { AssureddError, INVALID_RESPONSE, NETWORK_ERROR, UNAUTHORIZED } from './errors';
+
+export const NoContentSchema = z.null().transform(() => undefined);
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 

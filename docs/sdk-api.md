@@ -201,11 +201,15 @@ How writes that can wait behave (`create`, `vote` and `remove` of obstacles, `cr
 
 ```ts
 interface EntrancesModule {
-    near(point: LngLat, radiusM?: number): Promise<Entrance[]>; // radius up to 200 m
+    /** Up to 20 entrances of houses around the point, the nearest first. Default radius 30 m, at most 200 m. */
+    near(point: LngLat, radiusM?: number): Promise<Entrance[]>;
     create(input: CreateEntranceRequest): Promise<WriteResult<Entrance>>;
+    /** Only the author or an admin may remove an entrance. */
     remove(id: string): Promise<void>;
 }
 ```
+
+`create` works offline like the obstacle writes above. `near` and `remove` need a connection and reject without it. A queued entrance does not appear in `near` until it is sent, and `remove` does not accept its `localId`.
 
 ### Routes
 
@@ -247,9 +251,12 @@ interface RouteState {
 
 ```ts
 interface AddressesModule {
+    /** `near` biases the results toward that point. Cancel an outdated search with `signal`. */
     search(query: string, options?: { near?: LngLat; signal?: AbortSignal }): Promise<AddressSuggestion[]>;
 }
 ```
+
+The query is trimmed. With fewer than 2 characters the result is an empty list and no request is sent. The SDK does not debounce typing here; `useAddressSearch` in `sdk-react-native` does.
 
 ### Deliveries (tracking)
 
