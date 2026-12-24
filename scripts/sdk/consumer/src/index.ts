@@ -12,6 +12,8 @@ import {
     type PendingObstacle,
     type PlatformAdapters,
     type ReadableStore,
+    type RouteState,
+    type RouteWatcher,
     type SearchArea,
     type TokenProvider,
     type WriteResult,
@@ -69,6 +71,11 @@ async function main(): Promise<void> {
     check(door.status === 'queued', 'an entrance created offline is queued');
     const suggestions: AddressSuggestion[] = await client.addresses.search(' a ');
     check(suggestions.length === 0, 'a query that is too short finds nothing');
+
+    const watcher: RouteWatcher = client.routes.watch({ to: [24.03, 49.84], from: () => [24.031, 49.841] });
+    await watcher.checkNow();
+    const route: RouteState = watcher.state.get();
+    check(route.status === 'error' && isNetworkError(route.error), 'a watched route reports that there is no network');
 
     client.destroy();
     client.destroy();

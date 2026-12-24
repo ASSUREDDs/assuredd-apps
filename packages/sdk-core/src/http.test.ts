@@ -271,4 +271,16 @@ describe('http client: no response', () => {
         expect((error as Error).name).toBe('AbortError');
         expect(fetch).not.toHaveBeenCalled();
     });
+
+    it('turns a failing token provider into UNAUTHORIZED without sending the request', async () => {
+        const cause = new Error('keychain is locked');
+        const fetchImpl = vi.fn<typeof fetch>();
+        const context = createClientContext(createTestSetup({ auth: { getAccessToken: () => Promise.reject(cause) } }).options);
+        const error: unknown = await createHttpClient(context, fetchImpl)
+            .request({ method: 'GET', path: '/obstacles', schema: z.unknown() })
+            .catch((reason: unknown) => reason);
+
+        expect(error).toMatchObject({ status: null, code: 'UNAUTHORIZED', cause });
+        expect(fetchImpl).not.toHaveBeenCalled();
+    });
 });

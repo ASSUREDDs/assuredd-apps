@@ -7,6 +7,7 @@ import { createEntrancesModule, type EntrancesModule } from './entrances';
 import { createHttpClient } from './http';
 import { createObstaclesModule, type ObstaclesModule } from './obstacles';
 import type { LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
+import { createRoutesModule, type RoutesModule } from './routes';
 import { defaultRandomUUID } from './uuid';
 import { createWriteQueue } from './write-queue';
 
@@ -24,6 +25,7 @@ export interface AssureddClientOptions {
 export interface AssureddClient {
     readonly obstacles: ObstaclesModule;
     readonly entrances: EntrancesModule;
+    readonly routes: RoutesModule;
     readonly addresses: AddressesModule;
     destroy(): void;
 }
@@ -123,6 +125,7 @@ export function createAssureddClient(options: AssureddClientOptions): AssureddCl
     return {
         obstacles: createObstaclesModule(context, http, queue),
         entrances: createEntrancesModule(http, queue),
+        routes: createRoutesModule(context, http, queue),
         addresses: createAddressesModule(http),
         destroy: () => context.destroy(),
     };

@@ -78,6 +78,13 @@ function abortError(signal: AbortSignal): unknown {
     return error;
 }
 
+function rethrowAsUnauthorized(message: string): (cause: unknown) => never {
+    return (cause) => {
+        if (cause instanceof AssureddError) throw cause;
+        throw new AssureddError({ status: null, code: UNAUTHORIZED, message, cause });
+    };
+}
+
 export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): HttpClient {
     let refreshing: Promise<string | null> | null = null;
 
@@ -87,10 +94,7 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
         if (!refreshing) {
             refreshing = Promise.resolve()
                 .then(() => refresh.call(context.auth))
-                .catch((cause: unknown) => {
-                    if (cause instanceof AssureddError) throw cause;
-                    throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'Refreshing the access token failed', cause });
-                })
+                .catch(rethrowAsUnauthorized('Refreshing the access token failed'))
                 .finally(() => {
                     refreshing = null;
                 });
@@ -162,7 +166,9 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
 
     return {
         async request(request) {
-            let token = await context.auth.getAccessToken();
+            let token = await Promise.resolve()
+                .then(() => context.auth.getAccessToken())
+                .catch(rethrowAsUnauthorized('Reading the access token failed'));
             if (!token) {
                 token = await refreshOnce();
                 if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
