@@ -31,7 +31,8 @@ export interface Delivery {
 }
 
 const VisitEventSchema = z.object({ type: VisitEventTypeSchema, at: z.string() });
-const PointSchema = z.object({ at: z.string(), position: LngLatSchema, accuracyM: z.number().nullable() });
+export const PointSchema = z.object({ at: z.string(), position: LngLatSchema, accuracyM: z.number().nullable() });
+const PointChunkSchema = z.object({ key: z.string(), count: z.number() });
 const TrackedVisitSchema = z.object({
     id: z.string(),
     destination: LngLatSchema,
@@ -45,11 +46,13 @@ const TrackedVisitSchema = z.object({
     lastRecordedAt: z.string().nullable(),
     clockCheck: z.object({ newestAt: z.string(), lagMs: z.number() }).nullable(),
     events: z.array(VisitEventSchema),
+    chunks: z.array(PointChunkSchema),
     points: z.array(PointSchema),
 });
 const DeliveryStateSchema = z.object({ currentId: z.string().nullable(), visits: z.record(z.string(), TrackedVisitSchema) });
 
 export type TrackedPoint = z.infer<typeof PointSchema>;
+export type PointChunk = z.infer<typeof PointChunkSchema>;
 export type TrackedVisit = z.infer<typeof TrackedVisitSchema>;
 export type DeliveryState = z.infer<typeof DeliveryStateSchema>;
 
@@ -72,6 +75,7 @@ export function newVisit(id: string, destination: LngLat, label: string | null, 
         lastRecordedAt: null,
         clockCheck: null,
         events: [],
+        chunks: [],
         points: [],
     };
 }
@@ -110,9 +114,13 @@ export function withoutVisit(state: DeliveryState, id: string): DeliveryState {
     };
 }
 
+export function unsentPoints({ chunks, points }: TrackedVisit): number {
+    return chunks.reduce((sum, { count }) => sum + count, points.length);
+}
+
 export function withoutDelivered(state: DeliveryState): DeliveryState {
     const isDelivered = (visit: TrackedVisit) =>
-        visit.id !== state.currentId && visit.status !== 'active' && visit.isStartSent && !visit.events.length && !visit.points.length;
+        visit.id !== state.currentId && visit.status !== 'active' && visit.isStartSent && !visit.events.length && !unsentPoints(visit);
     return Object.values(state.visits).filter(isDelivered).reduce((rest, visit) => withoutVisit(rest, visit.id), state);
 }
 
@@ -194,7 +202,7 @@ export function lastMetersSeconds(arrivedAt: string | null, doorAt: string | nul
 }
 
 export function toDelivery(visit: TrackedVisit): Delivery {
-    const { id, status, destination, label, startedAt, arrivedAt, doorAt, finishedAt, events, points } = visit;
+    const { id, status, destination, label, startedAt, arrivedAt, doorAt, finishedAt, events } = visit;
     return {
         id,
         status,
@@ -205,6 +213,6 @@ export function toDelivery(visit: TrackedVisit): Delivery {
         doorAt,
         finishedAt,
         lastMetersSeconds: lastMetersSeconds(arrivedAt, doorAt),
-        unsent: { events: events.length, points: points.length },
+        unsent: { events: events.length, points: unsentPoints(visit) },
     };
 }

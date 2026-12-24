@@ -136,7 +136,7 @@ interface Logger {
 
 `sdk-react-native` provides all of them. A host app on another stack implements these interfaces itself.
 
-The SDK keeps its data under keys `assuredd:<courierId>:<name>` (the courier id URL-encoded) plus one index key `assuredd:<courierId>`, so it never touches the host's own keys. Each value is JSON `{ "v": <format version>, "data": … }`; the SDK migrates older versions and treats unreadable or unknown data as empty, with a warning to the logger. Writes to one key run one after another inside the SDK, so a background task and the UI in the same JS runtime cannot overwrite each other's changes.
+The SDK keeps its data under keys `assuredd:<courierId>:<name>` (the courier id URL-encoded) plus one index key `assuredd:<courierId>`, so it never touches the host's own keys. Each value is JSON `{ "v": <format version>, "data": … }`; the SDK migrates older versions and treats unreadable or unknown data as empty, with a warning to the logger. Writes to one key run one after another inside the SDK, so a background task and the UI in the same JS runtime cannot overwrite each other's changes. `deliveries.current` also follows changes made by another client on the same `storage` object and courier.
 
 ### State
 
@@ -330,6 +330,7 @@ Behaviour carried over from the MVP: samples worse than 65 m accuracy or outside
 - **`markDoorReached` and `cancel`** finish the delivery even when the updates cannot be stopped; the failure goes to the logger. They do nothing without an active delivery. A delivery older than 12 hours is cancelled even by `markDoorReached`.
 - **Sending order:** start of the delivery, events, points. Without network or without a signed-in courier everything waits. When the server fails on one delivery, that one waits and the others are still sent. A successful answer that does not match the contract counts as a failure. Data the server refuses for good is dropped with a warning in the logger; when the start itself is refused, the delivery is removed and `current` becomes `null`.
 - **After `dismiss`** unsent data is still delivered.
+- **Storage size.** The main tracking value keeps fewer than 200 points of the active delivery. Older unsent points are stored in values of their own, up to 200 points each, and removed once sent.
 - **`client.destroy()`** stops the location updates. After it `start` rejects and `processLocations` records nothing. An active delivery stays saved, and `resume` of the next client continues it.
 - **On the phone** coordinates and labels are stored as plain text by the `storage` adapter until they are sent. The integration guide must say so.
 

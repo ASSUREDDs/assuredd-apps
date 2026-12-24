@@ -67,6 +67,8 @@ function instantStorage(): DurableStorage {
                 key,
                 read: () => Promise.resolve(value),
                 update: (change: (current: T) => T) => Promise.resolve((value = change(value))),
+                remove: () => Promise.resolve(),
+                subscribe: () => () => {},
             };
         },
         clear: () => Promise.resolve(),

@@ -1,5 +1,6 @@
 import { type LngLat, StartVisitRequestSchema, TrackBatchRequestSchema, VisitEventRequestSchema } from '@app/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { type AssureddClientOptions, createClientContext } from './client';
 import { createDeliveryTracking, PROCESSING_BUDGET_MS } from './deliveries';
@@ -42,7 +43,7 @@ function setup(reply: Reply = accept, overrides: Partial<AssureddClientOptions> 
     return { ...test, ...open(), server, open, sample, samples };
 }
 
-const pathOf = ({ path }: SentRequest) => path.replace('/v1/visits', '').replace(`/${VISIT}`, '') || '/';
+const pathOf = ({ path }: SentRequest) => path.replace(/^\/v1\/visits(\/[0-9a-f-]{36})?/, '') || '/';
 const bodyOf = ({ body }: SentRequest) => JSON.parse(body!);
 const eventsIn = (sent: SentRequest[]) => sent.filter((one) => pathOf(one) === '/events').map((one) => bodyOf(one).type);
 
@@ -587,6 +588,138 @@ describe('sending', () => {
         deliveries.current.subscribe(changed);
         await flush();
         expect(changed).not.toHaveBeenCalled();
+    });
+});
+
+describe('two clients on one storage', () => {
+    it('shows changes made by the other client', async () => {
+        const { deliveries, open, samples } = setup();
+        const other = open();
+        await deliveries.start({ destination: HOUSE });
+        expect(other.deliveries.current.get()).toMatchObject({ id: VISIT, status: 'active' });
+
+        await other.deliveries.processLocations(samples(1));
+        await other.deliveries.markDoorReached();
+
+        expect(deliveries.current.get()).toMatchObject({ status: 'completed', lastMetersSeconds: 0 });
+        expect(deliveries.current.get()).toEqual(other.deliveries.current.get());
+    });
+
+    it('stops following after destroy()', async () => {
+        const { context, deliveries, open } = setup();
+        context.destroy();
+        await open().deliveries.start({ destination: HOUSE });
+        expect(deliveries.current.get()).toBeNull();
+    });
+});
+
+describe('many unsent points', () => {
+    const STATE_KEY = 'assuredd:default:deliveries';
+    const chunkKeys = (data: Map<string, string>) => [...data.keys()].filter((key) => key.includes(':delivery-points-'));
+    const batchesIn = (sent: SentRequest[]) => sent.filter((one) => pathOf(one) === '/points').map((one) => bodyOf(one).points.length);
+
+    it('keeps the main state small and sends every point once', async () => {
+        const { deliveries, flush, server, storage, samples } = setup(offline);
+        await deliveries.start({ destination: HOUSE });
+        const all = samples(1_050);
+        for (let i = 0; i < all.length; i += 70) await deliveries.processLocations(all.slice(i, i + 70));
+
+        expect(deliveries.current.get()).toMatchObject({ unsent: { points: 1_050 } });
+        expect(chunkKeys(storage.data)).toHaveLength(5);
+        expect(storage.data.get(STATE_KEY)!.length).toBeLessThan(10_000);
+
+        server.reply = accept;
+        server.sent.length = 0;
+        await flush();
+
+        expect(batchesIn(server.sent)).toEqual([200, 200, 200, 200, 200, 50]);
+        const times = server.sent.filter((sent) => pathOf(sent) === '/points').flatMap((sent) => bodyOf(sent).points.map(({ at }: { at: string }) => at));
+        expect(times).toEqual(all.map(({ recordedAt }) => recordedAt));
+        expect(chunkKeys(storage.data)).toEqual([]);
+        expect(deliveries.current.get()).toMatchObject({ unsent: { events: 0, points: 0 } });
+    });
+
+    it('moves the points of a finished delivery out of the main state', async () => {
+        const { deliveries, flush, server, storage, samples } = setup(offline);
+        await deliveries.start({ destination: HOUSE });
+        await deliveries.processLocations(samples(3));
+        await deliveries.markDoorReached();
+        await deliveries.start({ destination: HOUSE });
+        await deliveries.processLocations(samples(1));
+
+        expect(chunkKeys(storage.data)).toHaveLength(1);
+        server.reply = accept;
+        server.sent.length = 0;
+        await flush();
+        expect(batchesIn(server.sent)).toEqual([3, 1]);
+        expect(Object.keys(JSON.parse(storage.data.get(STATE_KEY)!).data.visits)).toHaveLength(1);
+    });
+
+    it('keeps the points in the main state when they cannot be moved', async () => {
+        const { deliveries, flush, server, storage, samples } = setup(offline);
+        await deliveries.start({ destination: HOUSE });
+        const set = storage.set;
+        vi.spyOn(storage, 'set').mockImplementation((key, value) =>
+            key.includes('delivery-points') ? Promise.reject(new Error('disk is full')) : set(key, value),
+        );
+        await deliveries.processLocations(samples(250));
+        expect(deliveries.current.get()).toMatchObject({ unsent: { points: 250 } });
+
+        server.reply = accept;
+        server.sent.length = 0;
+        await flush();
+        expect(batchesIn(server.sent)).toEqual([200, 50]);
+    });
+
+    it('leaves no copy behind when the points were sent while being moved', async () => {
+        const { deliveries, flush, server, storage, samples } = setup();
+        await deliveries.start({ destination: HOUSE });
+        await flush();
+        const set = storage.set;
+        vi.spyOn(storage, 'set').mockImplementation(async (key, value) => {
+            await set(key, value);
+            if (key.includes('delivery-points')) await flush();
+        });
+        await deliveries.processLocations(samples(250));
+        await flush();
+        expect(chunkKeys(storage.data)).toEqual([]);
+        expect(batchesIn(server.sent)).toEqual([200, 50]);
+        expect(deliveries.current.get()).toMatchObject({ unsent: { points: 0 } });
+    });
+
+    it('goes on when a stored batch has disappeared', async () => {
+        const { deliveries, flush, server, storage, samples, open } = setup(offline);
+        await deliveries.start({ destination: HOUSE });
+        await deliveries.processLocations(samples(250));
+        await flush();
+        server.reply = accept;
+        server.sent.length = 0;
+        const [lost] = chunkKeys(storage.data);
+        await open().context.storage.entry(lost!.split(':').at(-1)!, { schema: z.unknown(), fallback: null }).remove();
+        await flush();
+        expect(batchesIn(server.sent)).toEqual([50]);
+        expect(deliveries.current.get()).toMatchObject({ unsent: { points: 0 } });
+    });
+
+    it('removes stored batches with a delivery the server refuses', async () => {
+        const { deliveries, flush, server, storage, samples } = setup(offline);
+        await deliveries.start({ destination: HOUSE });
+        await deliveries.processLocations(samples(450));
+        await flush();
+        expect(chunkKeys(storage.data)).toHaveLength(2);
+        server.reply = () => refuse(409, 'VISIT_ID_TAKEN');
+        await flush();
+        expect(chunkKeys(storage.data)).toEqual([]);
+        expect(deliveries.current.get()).toBeNull();
+    });
+
+    it('is cleared with the rest of the data', async () => {
+        const { context, deliveries, storage, samples } = setup(offline);
+        await deliveries.start({ destination: HOUSE });
+        await deliveries.processLocations(samples(250));
+        await context.storage.clear();
+        expect(storage.data.size).toBe(0);
+        expect(deliveries.current.get()).toBeNull();
     });
 });
 

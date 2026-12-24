@@ -2,9 +2,10 @@ import { MAX_TRACK_BATCH } from '@app/contracts';
 import { z } from 'zod';
 
 import type { ClientContext } from './client';
-import { type DeliveryState, type TrackedVisit, withoutDelivered, withoutVisit, withVisit } from './delivery-state';
+import { type DeliveryState, type TrackedPoint, type TrackedVisit, withoutDelivered, withoutVisit, withVisit } from './delivery-state';
 import { AssureddError, INVALID_RESPONSE, isNetworkError, isTransientError, UNAUTHORIZED } from './errors';
 import type { HttpClient } from './http';
+import type { PointChunks } from './point-chunks';
 import { createSingleFlight } from './single-flight';
 
 export const DELIVERY_REQUEST_TIMEOUT_MS = 10_000;
@@ -17,22 +18,40 @@ export interface DeliveryStateAccess {
 const VisitAnswerSchema = z.object({ id: z.string() });
 const PointsAnswerSchema = z.object({ accepted: z.number() });
 
-interface Step {
+interface StepRequest {
     path: string;
     body: unknown;
     schema: z.ZodType;
     idempotencyKey?: string;
-    afterSent(visit: TrackedVisit): TrackedVisit;
 }
 
-function nextStep(visit: TrackedVisit): Step | null {
+interface Step {
+    request: StepRequest | null;
+    afterSent(visit: TrackedVisit): TrackedVisit;
+    cleanup?: () => Promise<void>;
+}
+
+function pointsRequest(id: string, points: TrackedPoint[]): StepRequest | null {
+    const [first] = points;
+    if (!first) return null;
+    return {
+        path: `/visits/${id}/points`,
+        body: { points: points.map(({ at, position, accuracyM }) => ({ at, position, accuracyM })) },
+        schema: PointsAnswerSchema,
+        idempotencyKey: `pts-${id}-${first.at}-${points.length}`,
+    };
+}
+
+async function nextStep(visit: TrackedVisit, chunks: PointChunks): Promise<Step | null> {
     const { id, destination, label, startedAt } = visit;
     if (!visit.isStartSent) {
         return {
-            path: '/visits',
-            body: { id, destination, label: label ?? undefined, startedAt },
-            schema: VisitAnswerSchema,
-            idempotencyKey: `visit-${id}`,
+            request: {
+                path: '/visits',
+                body: { id, destination, label: label ?? undefined, startedAt },
+                schema: VisitAnswerSchema,
+                idempotencyKey: `visit-${id}`,
+            },
             afterSent: (current) => ({ ...current, isStartSent: true }),
         };
     }
@@ -40,9 +59,7 @@ function nextStep(visit: TrackedVisit): Step | null {
     const [event] = visit.events;
     if (event) {
         return {
-            path: `/visits/${id}/events`,
-            body: { type: event.type, at: event.at },
-            schema: VisitAnswerSchema,
+            request: { path: `/visits/${id}/events`, body: { type: event.type, at: event.at }, schema: VisitAnswerSchema },
             afterSent: (current) => ({
                 ...current,
                 events: current.events.filter((other) => other.type !== event.type || other.at !== event.at),
@@ -50,14 +67,20 @@ function nextStep(visit: TrackedVisit): Step | null {
         };
     }
 
+    const [chunk] = visit.chunks;
+    if (chunk) {
+        return {
+            request: pointsRequest(id, await chunks.read(chunk)),
+            afterSent: (current) => ({ ...current, chunks: current.chunks.filter(({ key }) => key !== chunk.key) }),
+            cleanup: () => chunks.remove(chunk),
+        };
+    }
+
     const batch = visit.points.slice(0, MAX_TRACK_BATCH);
     const last = batch.at(-1);
     if (!last) return null;
     return {
-        path: `/visits/${id}/points`,
-        body: { points: batch.map(({ at, position, accuracyM }) => ({ at, position, accuracyM })) },
-        schema: PointsAnswerSchema,
-        idempotencyKey: `pts-${id}-${batch[0]!.at}-${batch.length}`,
+        request: pointsRequest(id, batch),
         afterSent: (current) => ({ ...current, points: current.points.filter((point) => point.at > last.at) }),
     };
 }
@@ -74,12 +97,13 @@ export function createDeliverySender(
     context: ClientContext,
     http: HttpClient,
     { read, change }: DeliveryStateAccess,
+    chunks: PointChunks,
     onVisitRefused: () => void,
 ): () => Promise<void> {
     const { logger } = context;
     const timeoutMs = Math.min(DELIVERY_REQUEST_TIMEOUT_MS, context.requestTimeoutMs);
 
-    const send = async ({ path, body, idempotencyKey, schema }: Step): Promise<Outcome> => {
+    const send = async ({ path, body, idempotencyKey, schema }: StepRequest): Promise<Outcome> => {
         if (context.destroyed) return 'unreachable';
         try {
             await http.request({ method: 'POST', path, body, idempotencyKey, schema, timeoutMs });
@@ -95,16 +119,18 @@ export function createDeliverySender(
     const sendVisit = async (id: string): Promise<Outcome> => {
         for (;;) {
             const visit = (await read()).visits[id];
-            const step = visit && nextStep(visit);
+            const step = visit && (await nextStep(visit, chunks));
             if (!step) return 'sent';
 
-            const outcome = await send(step);
+            const outcome = step.request ? await send(step.request) : 'sent';
             if (outcome === 'failed' || outcome === 'unreachable') return outcome;
             if (outcome === 'refused' && !visit.isStartSent) {
+                for (const chunk of (await read()).visits[id]?.chunks ?? []) await chunks.remove(chunk);
                 await change((state) => withoutVisit(state, id));
                 onVisitRefused();
                 return outcome;
             }
+            await step.cleanup?.();
             await change((state) => (state.visits[id] ? withVisit(state, step.afterSent(state.visits[id])) : state));
         }
     };

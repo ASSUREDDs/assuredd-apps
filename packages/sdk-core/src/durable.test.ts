@@ -85,6 +85,47 @@ describe('createDurableStorage', () => {
         });
     });
 
+    it('tells every client on the storage about changes, removal and clearing', async () => {
+        const storage = createMemoryStorage();
+        const [first, second] = [1, 2].map(() => createDurableStorage(storage, { logger: silent() }));
+        const seen = vi.fn();
+        const unsubscribe = second!.entry('counter', counter).subscribe(seen);
+        const entry = first!.entry('counter', counter);
+
+        await entry.update(() => 5);
+        await entry.update((current) => current);
+        await entry.remove();
+        await entry.update(() => 6);
+        await first!.clear();
+        unsubscribe();
+        await entry.update(() => 7);
+
+        expect(seen.mock.calls).toEqual([[5], [0], [6], [0]]);
+    });
+
+    it('saves the value even when a subscriber throws', async () => {
+        const logger = silent();
+        const entry = createDurableStorage(createMemoryStorage(), { logger }).entry('counter', counter);
+        entry.subscribe(() => {
+            throw new Error('bug');
+        });
+        expect(await entry.update(() => 5)).toBe(5);
+        expect(logger.error).toHaveBeenCalledOnce();
+    });
+
+    it('removes one value and forgets its key', async () => {
+        const storage = createMemoryStorage();
+        const durable = createDurableStorage(storage, { logger: silent() });
+        const [a, b] = [durable.entry('a', counter), durable.entry('b', counter)];
+        await Promise.all([a.update(() => 1), b.update(() => 2)]);
+
+        await a.remove();
+
+        expect(await a.read()).toBe(0);
+        expect([...storage.data.keys()].sort()).toEqual(['assuredd:default', 'assuredd:default:b']);
+        expect(stored(storage, 'assuredd:default')).toEqual({ v: 1, data: ['b'] });
+    });
+
     it('serializes updates per key, not across keys', async () => {
         const storage = createMemoryStorage();
         const durable = createDurableStorage(storage, { logger: silent() });

@@ -16,12 +16,12 @@ import {
     newVisit,
     recordSamples,
     toDelivery,
-    type TrackedVisit,
     wantedMode,
     withVisit,
 } from './delivery-state';
 import type { HttpClient } from './http';
 import { createLocationSwitch } from './location-switch';
+import { createPointChunks } from './point-chunks';
 import { createStore, type ReadableStore,readonly } from './store';
 
 export const PROCESSING_BUDGET_MS = 10_000;
@@ -58,16 +58,14 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
     const location = context.location && createLocationSwitch(context.location);
     const entry = context.storage.entry('deliveries', deliveryStateDefinition);
     const current = createStore<Delivery | null>(null, (error) => logger.error('A listener of the current delivery failed', error));
-    let shownVisit: TrackedVisit | null = null;
+    const chunks = createPointChunks(context.storage);
 
     const logFailure = (message: string) => (error: unknown) => logger.error(message, error);
 
     const show = (state: DeliveryState): DeliveryState => {
         const visit = currentVisit(state);
-        if (visit !== shownVisit) {
-            shownVisit = visit;
-            current.set(visit && toDelivery(visit));
-        }
+        const delivery = visit && toDelivery(visit);
+        if (JSON.stringify(delivery) !== JSON.stringify(current.get())) current.set(delivery);
         return state;
     };
     const read = async () => show(await entry.read());
@@ -81,7 +79,7 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
     const restartLocation = async () => location?.apply(chooseMode, { force: true });
     const syncLocation = async () => location?.apply(chooseMode).catch(switchFailed);
 
-    const flush = createDeliverySender(context, http, { read, change }, () => void syncLocation());
+    const flush = createDeliverySender(context, http, { read, change }, chunks, () => void syncLocation());
     const send = () => flush().catch(logFailure('Sending deliveries failed'));
 
     const assertUsable = () => {
@@ -94,6 +92,7 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
         await syncLocation();
     };
 
+    context.onDestroy(entry.subscribe(show));
     context.onDestroy(() => void location?.apply(async () => null, { force: true }).catch(switchFailed));
     read().catch(logFailure('Reading the saved deliveries failed'));
 
@@ -145,6 +144,7 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
                 const before = activeVisit(await read());
                 if (before) location?.assumeRunning(modeFor(before));
                 const state = await change((latest) => (context.destroyed ? latest : recordSamples(latest, samples, context.clock())));
+                await chunks.moveOut(state, change).catch(logFailure('Moving recorded points out of the delivery state failed'));
                 const hasDelivery = before !== null || activeVisit(state) !== null;
                 const switching = hasDelivery ? syncLocation() : restartLocation().catch(switchFailed);
                 await waitAtMost(Promise.all([switching, send()]), PROCESSING_BUDGET_MS);
