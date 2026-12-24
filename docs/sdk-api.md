@@ -80,7 +80,7 @@ interface TokenProvider {
     getAccessToken(): Promise<string | null>;
     /**
      * Called once when the API answers 401. Return a fresh token to retry the request,
-     * or null to give up: the request then fails with `UNAUTHORIZED` and queued writes wait.
+     * or null to give up: the request then fails with `UNAUTHORIZED`. Writes that can be queued wait instead.
      */
     refreshAccessToken?(): Promise<string | null>;
 }
@@ -170,6 +170,15 @@ interface ObstaclesModule {
     readonly pending: ReadableStore<PendingObstacle[]>;
 }
 ```
+
+How writes that can wait behave (`create`, `vote` and `remove` of obstacles, `create` of entrances):
+
+- The write is saved on the device first, then sent, so closing the app in the middle does not lose it. If it cannot be saved, the call rejects and nothing is sent.
+- Writes go out one at a time, in the order they were made. A new write waits behind the ones already queued.
+- The call answers `queued` when the write cannot be delivered now: no network, a transient error, nobody signed in, or no answer within 8 s.
+- Each write gets one idempotency key, stored with it, and every retry sends the same key and the same body. A write that reached the server but lost its answer is not applied twice.
+- A transient error or `UNAUTHORIZED` stops the queue until the next flush. Any other error is final: the write is dropped and the queue goes on. The error rejects the call if it is still waiting, otherwise it goes to `sync.status` as `lastError`.
+- `OBSTACLE_NOT_FOUND` for a queued vote or removal is not reported: the obstacle is already gone.
 
 ### Entrances
 
