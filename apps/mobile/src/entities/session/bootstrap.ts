@@ -19,8 +19,6 @@ export async function bootstrapSession(): Promise<void> {
             return;
         }
     } catch (error) {
-        // No connection (or a server hiccup) is not a reason to sign out: open with the last known profile
-        // and let the app work offline. Only a refusal from the server ends the session.
         if (isTransientError(error)) {
             const cached = await loadCachedUser();
             if (cached) {

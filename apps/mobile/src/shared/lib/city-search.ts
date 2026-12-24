@@ -1,12 +1,10 @@
 export interface City {
     id: string;
-    /** The Ukrainian name, shown and saved. */
     name: string;
     region: string | null;
     population: number;
     latitude: number;
     longitude: number;
-    /** Other spellings people type: Russian, English. */
     aliases: string[];
 }
 
@@ -15,7 +13,6 @@ export interface IndexedCity {
     names: string[];
 }
 
-/** Lowercase, no apostrophes or hyphens, ё = е: "Кам'янець-Подільський" matches "кам янець подільський". */
 export function normalizeForSearch(text: string): string {
     return text
         .toLowerCase()
@@ -26,7 +23,6 @@ export function normalizeForSearch(text: string): string {
         .trim();
 }
 
-/** Edit distance, giving up early once it must exceed `max`. */
 function editDistance(a: string, b: string, max: number): number {
     if (Math.abs(a.length - b.length) > max) return max + 1;
 
@@ -49,7 +45,6 @@ function editDistance(a: string, b: string, max: number): number {
 const NO_MATCH = Number.POSITIVE_INFINITY;
 const MIN_FUZZY_LENGTH = 3;
 
-/** Lower is better: 0 starts with the query, 1 a word starts with it, 2 contains it, 3 close to it (a typo). */
 function scoreName(name: string, query: string): number {
     if (name.startsWith(query)) return 0;
     if (name.split(' ').some((word) => word.startsWith(query))) return 1;
@@ -57,7 +52,6 @@ function scoreName(name: string, query: string): number {
 
     if (query.length >= MIN_FUZZY_LENGTH) {
         const allowed = query.length <= 4 ? 1 : 2;
-        // Compare with the start of the name and with each word, so a typo in a long name still matches.
         const candidates = [name, ...name.split(' ')];
         for (const candidate of candidates) {
             const head = candidate.slice(0, query.length);
@@ -71,10 +65,6 @@ export function indexCities(cities: City[]): IndexedCity[] {
     return cities.map((city) => ({ city, names: [city.name, ...city.aliases].map(normalizeForSearch) }));
 }
 
-/**
- * Cities matching the text, best first; with no text, every city with the biggest first.
- * Ties are broken by population so "Київ" comes before a village-sized namesake.
- */
 export function searchCities(index: IndexedCity[], text: string): City[] {
     const query = normalizeForSearch(text);
 

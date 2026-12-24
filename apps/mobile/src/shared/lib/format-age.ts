@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next';
 
-/** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function formatAge(iso: string, t: TFunction, now: Date = new Date()): string {
     const minutes = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000));
 

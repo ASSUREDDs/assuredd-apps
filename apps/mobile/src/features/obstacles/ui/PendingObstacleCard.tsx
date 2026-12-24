@@ -12,7 +12,6 @@ interface PendingObstacleCardProps {
     onClose: () => void;
 }
 
-/** An obstacle saved on the phone while offline. It cannot be confirmed yet, only withdrawn. */
 export function PendingObstacleCard({ obstacle, onCancel, onClose }: PendingObstacleCardProps) {
     const { t } = useTranslation();
 

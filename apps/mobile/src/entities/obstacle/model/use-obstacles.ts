@@ -22,13 +22,11 @@ export const obstacleKeys = {
     search: (bounds: Bounds, kinds: ObstacleKind[]) => [...obstacleKeys.all, 'search', roundBounds(bounds), kinds] as const,
 };
 
-// Panning produces a new area every time; rounding keeps near-identical areas on one cache entry.
 function roundBounds(bounds: Bounds): Bounds {
     const round = (value: number) => Math.round(value * COORDINATE_PRECISION) / COORDINATE_PRECISION;
     return { west: round(bounds.west), south: round(bounds.south), east: round(bounds.east), north: round(bounds.north) };
 }
 
-// Ask for a bit more than the screen shows, so an obstacle at the edge (or under a panel) does not flicker away.
 const SEARCH_PADDING = 0.25;
 
 function padBounds(bounds: Bounds): Bounds {
@@ -40,7 +38,6 @@ function padBounds(bounds: Bounds): Bounds {
 export function useObstacles(visible: Bounds | null, kinds: ObstacleKind[]) {
     const tooLarge = visible ? isBoundsTooLarge(visible) : false;
     const bounds = visible ? padBounds(visible) : null;
-    // The padded area may exceed the server limit even when the visible one does not; trim it back.
     const searchBounds = bounds && !isBoundsTooLarge(bounds) ? bounds : visible;
 
     const query = useQuery<Obstacle[]>({
@@ -51,7 +48,6 @@ export function useObstacles(visible: Bounds | null, kinds: ObstacleKind[]) {
         placeholderData: keepPreviousData,
     });
 
-    // Every fresh answer from the server is remembered on the phone ...
     const merge = useKnownObstacles((state) => state.merge);
     const boundsRef = useRef(searchBounds);
     boundsRef.current = searchBounds;
@@ -59,8 +55,6 @@ export function useObstacles(visible: Bounds | null, kinds: ObstacleKind[]) {
         if (query.data && !query.isPlaceholderData && boundsRef.current) merge(boundsRef.current, query.data, new Date());
     }, [query.dataUpdatedAt, query.isPlaceholderData, query.data, merge]);
 
-    // ... so that when there is no answer (offline, still loading, a failed request) the map shows what was last seen
-    // instead of going empty.
     const known = useKnownObstacles((state) => state.items);
     const remembered = useMemo(
         () => (searchBounds ? knownObstaclesIn(known, searchBounds, kinds, new Date()) : []),
@@ -75,7 +69,6 @@ function boundsOf(queryKey: readonly unknown[]): Bounds | null {
     return candidate && typeof candidate.west === 'number' ? candidate : null;
 }
 
-/** Puts an answer from the server straight into the lists on screen, before they are refetched. */
 function useObstacleCache() {
     const queryClient = useQueryClient();
 
@@ -109,7 +102,6 @@ function useObstacleCache() {
             queryClient.setQueriesData<Obstacle[]>({ queryKey: obstacleKeys.all }, (list) => list?.filter((o) => o.id !== id));
             useKnownObstacles.getState().drop(id);
         },
-        /** The courier's own mark, shown at once while it waits to be sent. */
         patchVote(id: string, vote: ObstacleVote) {
             queryClient.setQueriesData<Obstacle[]>({ queryKey: obstacleKeys.all }, (list) =>
                 list?.map((o) => (o.id === id ? applyVote(o, vote) : o)),
@@ -120,7 +112,6 @@ function useObstacleCache() {
     };
 }
 
-/** Writes that can wait for a connection give up quickly instead of making the courier stare at a loader. */
 const QUEUEABLE_WRITE_TIMEOUT_MS = 8_000;
 
 export function useCreateObstacle(userId: string | null) {
@@ -140,8 +131,6 @@ export function useCreateObstacle(userId: string | null) {
             } catch (error) {
                 if (!userId || !isTransientError(error)) throw error;
 
-                // No answer: keep it on the phone and send it later. The same key goes with every retry, so a
-                // request that did reach the server (and only lost its reply) is not created a second time.
                 useOfflineQueue.getState().enqueue(userId, { type: 'create', idempotencyKey, input }, newLocalId(idempotencyKey), new Date());
                 return { created: null };
             }

@@ -29,10 +29,8 @@ interface CityPickerProps {
     onSelect: (city: City) => void;
 }
 
-/** How many rows are rendered at once; more are added as the list is scrolled. */
 const PAGE_SIZE = 30;
 
-/** A field that opens a searchable list of every city in Ukraine. */
 export function CityField({ value, error, onSelect }: CityFieldProps) {
     const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
@@ -73,7 +71,6 @@ function CityPicker({ selectedName, onClose, onSelect }: CityPickerProps) {
     const [limit, setLimit] = useState(PAGE_SIZE);
     const deferredQuery = useDeferredValue(query);
 
-    // Build the search index after the sheet has slid in, with a loader in the meantime.
     useEffect(() => {
         const task = InteractionManager.runAfterInteractions(() => setIndex(indexCities(loadUkrainianCities())));
         return () => task.cancel();

@@ -15,7 +15,6 @@ export const obstacles = pgTable(
             .notNull()
             .references(() => users.id),
         kind: text('kind').notNull(),
-        // Always a polygon: circles are buffered at insert, so routing can use it as an avoid zone.
         geom: polygon4326('geom').notNull(),
         center: point4326('center').notNull(),
         radiusM: integer('radius_m'),

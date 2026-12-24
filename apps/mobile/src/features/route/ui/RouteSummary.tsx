@@ -15,7 +15,6 @@ interface RouteSummaryProps {
     plan: RoutePlan | null;
     error: Error | null;
     notice: RouteChangeReason[] | null;
-    /** The route is being rechecked or rebuilt because obstacles changed. */
     isUpdating?: boolean;
     onDismissNotice: () => void;
     onClear: () => void;

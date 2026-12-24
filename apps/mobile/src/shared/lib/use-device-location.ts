@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 
 import type { LngLat } from './geo';
 
-/** The device position while the screen is mounted, or null when unavailable or not permitted. */
 export function useDeviceLocation(): LngLat | null {
     const [position, setPosition] = useState<LngLat | null>(null);
 
@@ -24,7 +23,7 @@ export function useDeviceLocation(): LngLat | null {
                 );
                 if (!isActive) subscription.remove();
             } catch {
-                // No location: the screen falls back to the profile address.
+                return;
             }
         })();
 

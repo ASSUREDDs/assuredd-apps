@@ -15,7 +15,6 @@ type EntranceRow = {
     label: string | null;
     comment: string | null;
     created_by: string;
-    // Raw `execute` results are not parsed by Drizzle: timestamptz arrives as a string.
     created_at: string;
 }
 

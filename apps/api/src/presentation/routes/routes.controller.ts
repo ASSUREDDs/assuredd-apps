@@ -13,7 +13,6 @@ import { DomainErrorHttpMapper } from '../shared/domain-error-http.mapper';
 import { CheckRouteRequestDto, CheckRouteResponseDto, RoutePlanDto,RouteRequestDto } from './dto/route.dto';
 import { toCheckRouteResponse, toRoutePlanResponse } from './route-response.mapper';
 
-// POST only because the body carries coordinates; neither endpoint changes anything.
 @ApiTags('routes')
 @ApiAuth()
 @ApiErrors()

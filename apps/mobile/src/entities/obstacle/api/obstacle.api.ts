@@ -12,7 +12,6 @@ import { authorizedRequest } from '@/shared/api/authorized-request';
 import { NoContentSchema } from '@/shared/api/http.schema';
 import type { Bounds } from '@/shared/lib/geo';
 
-/** The server rejects areas wider than this (degrees); the app does not even ask. */
 export const MAX_SEARCH_SPAN_DEG = 0.5;
 
 export function isBoundsTooLarge(bounds: Bounds): boolean {

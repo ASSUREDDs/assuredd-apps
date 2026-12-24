@@ -61,7 +61,6 @@ export function RegisterForm() {
     }
 
     function handleCitySelect(city: City) {
-        // A street picked for another city no longer applies.
         setValues((prev) => (prev.city === city.name ? prev : { ...prev, city: city.name, street: '' }));
         setSuggestedCoordinates(undefined);
     }

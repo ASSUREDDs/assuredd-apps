@@ -9,10 +9,6 @@ const NOTIFICATION = {
     notificationBody: 'Assuredd records your route near the delivery address.',
 };
 
-/**
- * `approach`: the courier is still far, so a coarse fix every ~50 m is enough to notice arriving (cheap on battery).
- * `near`: inside the zone, so a precise fix every few meters, which is what makes the track useful.
- */
 function optionsFor(phase: TrackingPhase): Location.LocationTaskOptions {
     return {
         accuracy: phase === 'near' ? Location.Accuracy.High : Location.Accuracy.Balanced,
@@ -25,7 +21,6 @@ function optionsFor(phase: TrackingPhase): Location.LocationTaskOptions {
     };
 }
 
-/** Starts (or restarts with other settings) the location updates that feed the background task. */
 export async function startLocationUpdates(phase: TrackingPhase): Promise<void> {
     if (await Location.hasStartedLocationUpdatesAsync(TRACKING_TASK)) {
         await Location.stopLocationUpdatesAsync(TRACKING_TASK);
@@ -39,7 +34,7 @@ export async function stopLocationUpdates(): Promise<void> {
             await Location.stopLocationUpdatesAsync(TRACKING_TASK);
         }
     } catch {
-        // Already stopped, or the task is not registered in this runtime.
+        return;
     }
 }
 

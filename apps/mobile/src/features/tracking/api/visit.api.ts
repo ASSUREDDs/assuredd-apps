@@ -9,7 +9,6 @@ import {
 
 import { authorizedRequest } from '@/shared/api/authorized-request';
 
-/** Background runs are short; a stuck request must not eat the time the system gives us. */
 const TIMEOUT_MS = 10_000;
 
 export function startVisit(input: StartVisitRequest, idempotencyKey: string) {

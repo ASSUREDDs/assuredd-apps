@@ -4,7 +4,6 @@ import { circleRing, type LngLat } from '@/shared/lib/geo';
 
 import type { QueuedAction } from '../model/offline-queue.store';
 
-/** An obstacle added offline that the server has not seen yet. Drawn on the map as "waiting". */
 export interface PendingObstacle {
     id: string;
     kind: ObstacleKind;
@@ -35,4 +34,3 @@ export function toPendingObstacles(items: QueuedAction[], userId: string | null)
     }
     return pending;
 }
-

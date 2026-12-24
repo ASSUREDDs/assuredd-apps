@@ -19,7 +19,6 @@ export class JwtAuthGuard implements CanActivate {
 
         try {
             const payload = this.tokens.verifyAccessToken(header.slice('Bearer '.length));
-            // Tokens issued before tenants existed lack these claims; force a refresh.
             if (!payload.tenantId || !payload.role) throw new UnauthorizedException();
             request.user = payload;
             return true;

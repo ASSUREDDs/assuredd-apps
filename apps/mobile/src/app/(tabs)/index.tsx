@@ -33,8 +33,6 @@ interface Destination {
     label: string | null;
 }
 
-// The map layers import the native Mapbox module, which Expo Go does not have. They are loaded only
-// when the map is available, exactly like the map itself (see AppMap).
 /* eslint-disable @typescript-eslint/no-require-imports */
 const layers = mapUnavailableReason
     ? null
@@ -66,7 +64,6 @@ export default function MapScreen() {
         [latitude, longitude],
     );
 
-    // The map only covers Ukraine, so a position outside it (a developer abroad) falls back to the profile address.
     const deviceLocation = useDeviceLocation();
     const courierPosition = useMemo<LngLat | null>(
         () => (deviceLocation && isInside(deviceLocation, UKRAINE) ? deviceLocation : (profilePoint ?? null)),
@@ -105,7 +102,6 @@ export default function MapScreen() {
         [draftStep, setDraftPoint],
     );
 
-    // Picking a house on the map: press and hold where it stands.
     const handleMapLongPress = useCallback((point: MapLngLat) => {
         setDestination({ point, label: null });
     }, []);
@@ -125,7 +121,6 @@ export default function MapScreen() {
         remove.reset();
     }, []);
 
-    // What the route goes around (or warns about) stays marked for as long as the route is shown.
     const routePins = useMemo(
         () => (route.plan ? [...route.plan.avoided, ...route.plan.warnings] : undefined),
         [route.plan],

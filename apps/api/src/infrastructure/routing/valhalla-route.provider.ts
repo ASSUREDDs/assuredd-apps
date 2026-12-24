@@ -9,7 +9,6 @@ import { decodePolyline } from './polyline';
 import { ValhallaErrorSchema, ValhallaTripSchema } from './valhalla-route.schema';
 
 const REQUEST_TIMEOUT_MS = 10_000;
-/** Valhalla's "No path could be found for input". */
 const NO_PATH_ERROR_CODE = 442;
 
 @Injectable()
@@ -44,7 +43,6 @@ export class ValhallaRouteProvider implements RouteProvider {
         const payload: unknown = await response.json().catch(() => null);
 
         if (!response.ok) {
-            // 400 with code 442 is a normal answer ("no path"), everything else is a router problem.
             if (response.status === 400 && ValhallaErrorSchema.safeParse(payload).data?.error_code === NO_PATH_ERROR_CODE) return null;
             throw new RoutingUnavailableError(`Valhalla answered ${response.status}`);
         }

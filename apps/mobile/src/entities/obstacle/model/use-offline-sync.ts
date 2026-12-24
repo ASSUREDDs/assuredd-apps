@@ -8,7 +8,6 @@ import { flushQueue } from './flush-queue';
 import { type QueuedAction, useOfflineQueue } from './offline-queue.store';
 import { obstacleKeys } from './use-obstacles';
 
-/** While changes are waiting, try to send them this often. Offline attempts fail fast, so this is cheap. */
 const RETRY_INTERVAL_MS = 15_000;
 
 async function send(action: QueuedAction): Promise<void> {
@@ -36,10 +35,6 @@ function useQueueHydrated(): boolean {
     return hydrated;
 }
 
-/**
- * Sends the changes made without a connection. Mount it once for a logged-in user: it tries when the app opens,
- * when it comes back to the foreground, and every few seconds while something is waiting.
- */
 export function useOfflineSync(userId: string | null) {
     const queryClient = useQueryClient();
     const hydrated = useQueueHydrated();
@@ -94,7 +89,6 @@ export function useOfflineSync(userId: string | null) {
     }, [hydrated, waiting, flush]);
 }
 
-/** What the screen needs to show about the queue for the current courier. */
 export function useQueueStatus(userId: string | null) {
     const items = useOfflineQueue((state) => state.items);
     const isSyncing = useOfflineQueue((state) => state.isSyncing);
@@ -106,7 +100,6 @@ export function useQueueStatus(userId: string | null) {
     return { waiting, isSyncing, rejectedCount, pendingObstacles };
 }
 
-/** Takes a change back out of the queue before it was sent (cancel an obstacle that is still waiting). */
 export function cancelQueuedAction(id: string): void {
     useOfflineQueue.getState().remove(id);
 }

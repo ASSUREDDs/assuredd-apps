@@ -6,7 +6,6 @@ export type LineString = z.infer<typeof LineStringSchema>;
 export type Polygon = z.infer<typeof PolygonSchema>;
 export type BoundingBox = z.infer<typeof BoundingBoxSchema>;
 
-/** [longitude, latitude], the GeoJSON / Mapbox order. */
 export const LngLatSchema = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 
 export const PointSchema = z.object({
@@ -19,7 +18,6 @@ export const LineStringSchema = z.object({
     coordinates: z.array(LngLatSchema).min(2),
 });
 
-/** First ring is the outer boundary, the rest are holes. Rings must be closed. */
 export const PolygonSchema = z.object({
     type: z.literal('Polygon'),
     coordinates: z

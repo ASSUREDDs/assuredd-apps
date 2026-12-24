@@ -5,10 +5,6 @@ import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
 const INTERVAL_MS = 5 * 60 * 1000;
 
-/**
- * Queries already hide expired obstacles, so this only keeps the stored status honest.
- * A plain timer instead of a scheduler package: one job, no extra dependency.
- */
 @Injectable()
 export class ObstacleExpiryJob implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(ObstacleExpiryJob.name);

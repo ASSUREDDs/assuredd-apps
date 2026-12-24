@@ -4,10 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import { colors } from '@/shared/ui/theme/colors';
 
 interface SyncBannerProps {
-    /** Changes saved on the phone that the server has not received yet. */
     waiting: number;
     isSyncing: boolean;
-    /** Changes the server refused when they were finally sent. */
     rejectedCount: number;
     onDismissRejected: () => void;
 }

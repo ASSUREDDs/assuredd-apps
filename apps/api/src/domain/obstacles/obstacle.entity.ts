@@ -20,7 +20,6 @@ export interface NewObstacle {
     createdAt: Date;
 }
 
-/** What the API shows: the stored obstacle plus votes. `geometry` is GeoJSON polygon rings. */
 export interface ObstacleView {
     id: string;
     kind: ObstacleKind;

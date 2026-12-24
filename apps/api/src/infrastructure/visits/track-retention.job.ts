@@ -8,10 +8,6 @@ import type { Env } from '@infrastructure/config';
 const INTERVAL_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Raw GPS tracks are personal data of employees, so they are deleted after `TRACK_RETENTION_DAYS`.
- * The visit rows (times and counts) stay; only the points go.
- */
 @Injectable()
 export class TrackRetentionJob implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(TrackRetentionJob.name);

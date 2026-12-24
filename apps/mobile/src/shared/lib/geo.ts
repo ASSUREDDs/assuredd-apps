@@ -9,7 +9,6 @@ export interface Bounds {
 
 const EARTH_RADIUS_M = 6_371_000;
 
-/** A ring approximating a circle, for drawing previews. Closed (first point repeated at the end). */
 export function circleRing(center: LngLat, radiusM: number, steps = 48): LngLat[] {
     const [lng, lat] = center;
     const dLat = (radiusM / EARTH_RADIUS_M) * (180 / Math.PI);
@@ -28,7 +27,6 @@ export function isInside(point: LngLat, bounds: Bounds): boolean {
     return point[0] >= bounds.west && point[0] <= bounds.east && point[1] >= bounds.south && point[1] <= bounds.north;
 }
 
-/** Great-circle distance in meters. */
 export function distanceM(a: LngLat, b: LngLat): number {
     const rad = Math.PI / 180;
     const dLat = (b[1] - a[1]) * rad;

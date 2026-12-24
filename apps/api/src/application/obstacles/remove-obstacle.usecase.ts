@@ -14,7 +14,6 @@ export interface RemoveObstacleInput {
     obstacleId: string;
 }
 
-/** Immediate removal for mistakes: only the author or an admin. Everyone else votes instead. */
 @Injectable()
 export class RemoveObstacleUseCase {
     constructor(

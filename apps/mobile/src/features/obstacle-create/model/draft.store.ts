@@ -12,7 +12,6 @@ interface DraftState {
     point: LngLat | null;
     radiusM: number;
     comment: string;
-    /** Created when the user starts, kept for every retry of this one obstacle. */
     idempotencyKey: string | null;
     start: () => void;
     chooseKind: (kind: ObstacleKind) => void;

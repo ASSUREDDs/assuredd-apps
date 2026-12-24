@@ -8,9 +8,7 @@ import type { Bounds } from '@/shared/lib/geo';
 import { type KnownObstacles, mergeKnown, sameKnown } from '../lib/known-obstacles';
 
 interface KnownObstaclesState {
-    /** The last obstacles seen on screen, by id, so the map is not empty when the connection is gone. */
     items: KnownObstacles;
-    /** The server answered for `bounds`: replace what we knew about that area with `list`. */
     merge: (bounds: Bounds, list: Obstacle[], now: Date) => void;
     drop: (id: string) => void;
     update: (id: string, change: (obstacle: Obstacle) => Obstacle) => void;
@@ -23,7 +21,6 @@ export const useKnownObstacles = create<KnownObstaclesState>()(
             merge: (bounds, list, now) =>
                 set((state) => {
                     const next = mergeKnown(state.items, bounds, list, now);
-                    // The list is refetched every 30 s; do not rewrite the file when nothing changed.
                     return sameKnown(state.items, next) ? state : { items: next };
                 }),
             update: (id, change) =>

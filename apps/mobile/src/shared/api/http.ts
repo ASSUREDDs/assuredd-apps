@@ -8,7 +8,6 @@ export { ApiError, isNetworkError, isTransientError } from './errors';
 
 interface RequestOptions extends RequestInit {
     accessToken?: string;
-    /** Overrides the default 15 s. Writes that can be queued for later use a shorter one. */
     timeoutMs?: number;
 }
 

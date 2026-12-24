@@ -40,7 +40,6 @@ export class CreateObstacleUseCase {
             kind: input.kind,
             shape: input.shape,
             comment: input.comment?.length ? input.comment : null,
-            // Incidents fade away on their own; a closed arch stays until someone removes it.
             expiresAt: input.kind === ObstacleKind.Incident ? new Date(now.getTime() + this.policy.incidentTtlMs) : null,
             createdAt: now,
         };

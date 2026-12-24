@@ -13,7 +13,6 @@ export interface AddTrackPointsInput {
     points: TrackPoint[];
 }
 
-/** A phone clock slightly ahead of the server is normal; a timestamp hours ahead is not a real point. */
 const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 @Injectable()

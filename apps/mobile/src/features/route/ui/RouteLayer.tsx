@@ -17,7 +17,6 @@ const DESTINATION_STYLE = {
     circleStrokeColor: '#ffffff',
 } as const;
 
-/** The walking route and its destination (the entrance, when the house has a known one). Must be rendered inside a map. */
 export function RouteLayer({ plan }: RouteLayerProps) {
     const line = useMemo(
         () => ({ type: 'Feature' as const, properties: {}, geometry: plan.geometry }),

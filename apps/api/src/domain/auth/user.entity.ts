@@ -42,7 +42,6 @@ export const UserRole = {
     Admin: 'admin',
 } as const;
 
-// MVP: every self-registered user joins this tenant (seeded by migration). Admins reassign later.
 export const DEFAULT_TENANT_ID = '00000000-0000-4000-8000-000000000001';
 
 export function toPublicUser(user: User): PublicUser {

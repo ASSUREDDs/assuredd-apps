@@ -13,9 +13,7 @@ import { giveTrackingConsent, hasTrackingConsent } from '../model/tracking-conse
 import { useCurrentDelivery } from '../model/use-tracking';
 
 interface DeliveryPanelProps {
-    /** The route on screen. A delivery can be started when there is one. */
     plan: RoutePlan | null;
-    /** What the courier typed or picked, saved with the visit for reports. */
     label: string | null;
     userId: string | null;
 }
@@ -34,7 +32,6 @@ function confirm(title: string, message: string, ok: string, cancel: string): Pr
     });
 }
 
-/** Starting a delivery, tracking it near the address, and saying "I'm at the door". */
 export function DeliveryPanel({ plan, label, userId }: DeliveryPanelProps) {
     const { t } = useTranslation();
     const { visit, unsentPoints } = useCurrentDelivery();

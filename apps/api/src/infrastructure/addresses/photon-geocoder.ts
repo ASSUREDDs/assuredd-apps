@@ -10,13 +10,8 @@ import { PhotonResponseSchema } from './photon-geocoder.schema';
 
 const REQUEST_TIMEOUT_MS = 5_000;
 const LIMIT = 5;
-/** west,south,east,north: keeps results inside Ukraine. */
 const UKRAINE_BBOX = '21.9,44.2,40.3,52.4';
 
-/**
- * Photon (geocoder over OpenStreetMap). The default public server is for development only;
- * point GEOCODER_URL at a self-hosted Photon or swap this class for another Geocoder in production.
- */
 @Injectable()
 export class PhotonGeocoder implements Geocoder {
     private readonly logger = new Logger(PhotonGeocoder.name);

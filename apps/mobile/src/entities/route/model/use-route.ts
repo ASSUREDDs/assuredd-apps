@@ -15,7 +15,6 @@ interface RouteState {
     status: RouteStatus;
     plan: RoutePlan | null;
     error: ApiError | Error | null;
-    /** Why the route changed since the courier last saw it. Cleared by `dismissNotice`. */
     notice: RouteChangeReason[] | null;
 }
 
@@ -24,17 +23,11 @@ interface UseRouteParams {
     to: LngLat | null;
 }
 
-/** The app asks the server whether the route is still valid this often, and when it comes to the foreground. */
 const CHECK_INTERVAL_MS = 25_000;
-/** A quick background check stays invisible; one that takes longer than this shows "updating". */
 const SLOW_CHECK_MS = 400;
 
 const IDLE: RouteState = { status: 'idle', plan: null, error: null, notice: null };
 
-/**
- * Builds a route once per destination, then keeps it fresh by polling `/routes/check`.
- * Polling is simpler and more reliable than a live connection on a bad network.
- */
 export function useRoute({ from, to }: UseRouteParams) {
     const queryClient = useQueryClient();
     const [state, setState] = useState<RouteState>(IDLE);
@@ -73,7 +66,6 @@ export function useRoute({ from, to }: UseRouteParams) {
         return () => {
             isCancelled = true;
         };
-        // `to` is represented by `toKey`: a new array with the same coordinates must not rebuild the route.
     }, [toKey, hasFrom]);
 
     const checkNow = useCallback(async (options?: { immediate?: boolean }) => {
@@ -97,7 +89,6 @@ export function useRoute({ from, to }: UseRouteParams) {
                 setState({ status: 'ready', plan: result.plan, error: null, notice: result.reasons });
             }
         } catch (error) {
-            // A lost connection must not wipe a route the courier is following. Real route errors do show.
             if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 401) {
                 setState((current) => ({ ...current, status: 'error', error }));
             }
@@ -122,7 +113,6 @@ export function useRoute({ from, to }: UseRouteParams) {
         };
     }, [state.status, checkNow]);
 
-    // The courier just added, confirmed or removed an obstacle: the route may change, so look right away.
     useEffect(
         () =>
             queryClient.getMutationCache().subscribe((event) => {

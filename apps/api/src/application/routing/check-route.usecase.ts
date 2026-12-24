@@ -16,10 +16,6 @@ export interface CheckRouteInput extends BuildRouteInput {
     known: { version: string; avoidedObstacleIds: string[] };
 }
 
-/**
- * The app polls this every 20-30 seconds. Rebuilding is cheap, and comparing versions
- * (destination + avoided obstacles) means a moving courier does not see false changes.
- */
 @Injectable()
 export class CheckRouteUseCase {
     constructor(private readonly buildRoute: BuildRouteUseCase) {}
@@ -38,7 +34,6 @@ export class CheckRouteUseCase {
             ...plan.avoided.filter((o) => !knownIds.has(o.id)).map((obstacle) => ({ type: 'obstacle_added' as const, obstacle })),
             ...[...knownIds].filter((id) => !currentIds.has(id)).map((obstacleId) => ({ type: 'obstacle_removed' as const, obstacleId })),
         ];
-        // Same obstacles but a different version means the destination moved (an entrance appeared or went away).
         if (reasons.length === 0) reasons.push({ type: 'destination_changed' });
 
         return ok({ status: 'changed', plan, reasons });
