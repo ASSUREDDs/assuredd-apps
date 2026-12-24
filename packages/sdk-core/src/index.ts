@@ -1,6 +1,8 @@
+export type { AddressesModule } from './addresses';
 export type { TokenProvider } from './auth';
 export type { AssureddClient, AssureddClientOptions } from './client';
 export { createAssureddClient } from './client';
+export type { EntrancesModule } from './entrances';
 export type { AssureddErrorInit } from './errors';
 export { AssureddError, isNetworkError, isTransientError } from './errors';
 export type { SearchArea } from './known-obstacles';

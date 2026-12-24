@@ -13,7 +13,7 @@ import { z } from 'zod';
 import type { ClientContext } from './client';
 import type { DurableEntryDefinition } from './durable';
 import { AssureddError, isUndelivered, OBSTACLE_NOT_FOUND } from './errors';
-import type { HttpClient } from './http';
+import { type HttpClient, NoContentSchema } from './http';
 import { createStore, type ReadableStore,readonly } from './store';
 
 export const QUEUED_WRITE_TIMEOUT_MS = 8_000;
@@ -122,7 +122,7 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
                     ...common,
                     method: 'DELETE',
                     path: `/obstacles/${encodeURIComponent(write.obstacleId)}`,
-                    schema: z.null().transform(() => undefined),
+                    schema: NoContentSchema,
                 });
             case 'create_entrance':
                 return http.request({ ...common, method: 'POST', path: '/entrances', schema: EntranceSchema, body: write.input });

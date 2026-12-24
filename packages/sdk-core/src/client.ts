@@ -1,7 +1,9 @@
 import { API_BASE_PATH } from '@app/contracts';
 
+import { type AddressesModule, createAddressesModule } from './addresses';
 import type { TokenProvider } from './auth';
 import { createDurableStorage, type DurableStorage } from './durable';
+import { createEntrancesModule, type EntrancesModule } from './entrances';
 import { createHttpClient } from './http';
 import { createObstaclesModule, type ObstaclesModule } from './obstacles';
 import type { LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
@@ -21,6 +23,8 @@ export interface AssureddClientOptions {
 
 export interface AssureddClient {
     readonly obstacles: ObstaclesModule;
+    readonly entrances: EntrancesModule;
+    readonly addresses: AddressesModule;
     destroy(): void;
 }
 
@@ -118,6 +122,8 @@ export function createAssureddClient(options: AssureddClientOptions): AssureddCl
     const queue = createWriteQueue(context, http);
     return {
         obstacles: createObstaclesModule(context, http, queue),
+        entrances: createEntrancesModule(http, queue),
+        addresses: createAddressesModule(http),
         destroy: () => context.destroy(),
     };
 }
