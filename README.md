@@ -1724,6 +1724,40 @@ Enable branch protection on `main` (Settings, Branches, Require status checks to
 
 **SDK install check.** `pnpm sdk:check-install` (`scripts/sdk/check-packed-install.sh`) does what a client's project does with the SDK. It packs `@app/contracts` and `@app/sdk-core` with `pnpm pack`, installs the archives with plain `npm` into a fresh project in a temporary folder outside the repository, compiles `scripts/sdk/consumer` against them with strict TypeScript (both `node10` and `bundler` module resolution, declaration files checked), and runs it. Inside the monorepo, workspace links hide a broken `types` path, a file missing from the package or an import that only resolves in the repo; this check fails on all of them. It needs network access to the npm registry.
 
+<a id="sdk-contract-tests"></a>
+
+### SDK contract tests
+
+The unit tests of `sdk-core` talk to a simulated server. `pnpm sdk:contract-tests` runs the SDK against the real API and database:
+
+```bash
+pnpm sdk:contract-tests
+```
+
+It needs only a running Docker. The script (`scripts/sdk/contract/run.sh`):
+
+1. builds the API image from the current code;
+2. starts the API and an empty PostGIS as a separate Compose project, `assuredd-contract-tests`, with the API on port 3551;
+3. applies the migrations and runs `packages/sdk-core/src/contract/*.contract.ts`;
+4. removes its containers, image and database, also after a failure. On a failure it first prints the last lines of the API log.
+
+Your local database on port 5436 and its demo data are not touched. The first run builds the image and takes a few minutes; later runs use the Docker build cache.
+
+**Route checks** run only when the API can build routes; the output says whether they are on. The temporary API uses Valhalla at `http://localhost:8002`. Start it with `docker compose --profile routing up -d valhalla`. The graph must cover central Lviv, as the default extract does. The address check is skipped when the public geocoder does not answer.
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `CONTRACT_API_PORT` | `3551` | Another port for the temporary API |
+| `ASSUREDD_API_URL` | not set | Test an API that already runs, without starting the temporary one |
+| `CONTRACT_ALLOW_REMOTE` | not set | `1` allows an `ASSUREDD_API_URL` that is not on this computer |
+| `VALHALLA_URL` | `http://localhost:8002` | Another Valhalla for the temporary API |
+
+The tests create couriers, deliveries and obstacles in central Lviv, so by default they refuse an API on another host. Never allow a server with real data: its couriers would get detours around test obstacles.
+
+With `ASSUREDD_API_URL` the suite removes the obstacles and entrances it created. The API cannot delete couriers and deliveries, so the test couriers (`sdk-contract-…@example.com`) and their deliveries stay in that database.
+
+The suite is not a part of `pnpm test` and does not run in CI yet ([#99](https://github.com/ASSUREDDs/assuredd-apps/issues/99)).
+
 ---
 
 ## Deployment

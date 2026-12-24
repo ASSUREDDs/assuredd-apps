@@ -9,7 +9,10 @@ import { decodePolyline } from './polyline';
 import { ValhallaErrorSchema, ValhallaTripSchema } from './valhalla-route.schema';
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const NO_PATH_ERROR_CODE = 442;
+const UNCONNECTED_REGIONS = 170;
+const NO_EDGES_NEAR_POINT = 171;
+const NO_PATH = 442;
+const NO_ROUTE_ERROR_CODES = [UNCONNECTED_REGIONS, NO_EDGES_NEAR_POINT, NO_PATH];
 
 @Injectable()
 export class ValhallaRouteProvider implements RouteProvider {
@@ -43,7 +46,8 @@ export class ValhallaRouteProvider implements RouteProvider {
         const payload: unknown = await response.json().catch(() => null);
 
         if (!response.ok) {
-            if (response.status === 400 && ValhallaErrorSchema.safeParse(payload).data?.error_code === NO_PATH_ERROR_CODE) return null;
+            const errorCode = ValhallaErrorSchema.safeParse(payload).data?.error_code;
+            if (response.status === 400 && errorCode && NO_ROUTE_ERROR_CODES.includes(errorCode)) return null;
             throw new RoutingUnavailableError(`Valhalla answered ${response.status}`);
         }
 
