@@ -16,7 +16,8 @@ export type {
     NetworkMonitor,
     PlatformAdapters,
 } from './platform';
-export type { RouteBuildRequest, RoutesModule, RouteState, RouteWatcher, RouteWatchOptions } from './routes';
+export type { RouteState, RouteWatcher, RouteWatchOptions } from './route-watcher';
+export type { RouteBuildRequest, RoutesModule } from './routes';
 export type { ReadableStore } from './store';
 export type { WriteResult } from './write-queue';
 export type * from '@app/contracts';

@@ -82,6 +82,27 @@ function asUnauthorized(message: string, cause: unknown): AssureddError {
     return cause instanceof AssureddError ? cause : new AssureddError({ status: null, code: UNAUTHORIZED, message, cause });
 }
 
+async function withDeadline<T>(work: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+    let stopWaiting = () => {};
+    const interruption = new Promise<never>((_, reject) => {
+        const timer = setTimeout(
+            () => reject(new AssureddError({ status: null, code: NETWORK_ERROR, message: 'The token provider did not answer in time' })),
+            timeoutMs,
+        );
+        const onAbort = () => reject(abortError(signal!));
+        signal?.addEventListener('abort', onAbort);
+        stopWaiting = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', onAbort);
+        };
+    });
+    try {
+        return await Promise.race([work, interruption]);
+    } finally {
+        stopWaiting();
+    }
+}
+
 export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): HttpClient {
     let refreshing: Promise<string | null> | null = null;
 
@@ -93,18 +114,21 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
         }
     };
 
+    const refreshToken = async (refresh: () => Promise<string | null>): Promise<string | null> => {
+        try {
+            return await refresh.call(context.auth);
+        } catch (cause) {
+            throw asUnauthorized('Refreshing the access token failed', cause);
+        }
+    };
+
     const refreshOnce = (): Promise<string | null> => {
         const refresh = context.auth.refreshAccessToken;
         if (!refresh) return Promise.resolve(null);
         if (!refreshing) {
-            refreshing = Promise.resolve()
-                .then(() => refresh.call(context.auth))
-                .catch((cause: unknown) => {
-                    throw asUnauthorized('Refreshing the access token failed', cause);
-                })
-                .finally(() => {
-                    refreshing = null;
-                });
+            refreshing = withDeadline(refreshToken(refresh), context.requestTimeoutMs).finally(() => {
+                refreshing = null;
+            });
         }
         return refreshing;
     };
@@ -173,16 +197,18 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
 
     return {
         async request(request) {
-            let token = await readToken();
+            const { signal, timeoutMs = context.requestTimeoutMs } = request;
+            if (signal?.aborted) throw abortError(signal);
+            let token = await withDeadline(readToken(), timeoutMs, signal);
             if (!token) {
-                token = await refreshOnce();
+                token = await withDeadline(refreshOnce(), timeoutMs, signal);
                 if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
             }
             try {
                 return await send(request, token);
             } catch (error) {
                 if (!(error instanceof AssureddError && error.status === 401)) throw error;
-                const fresh = await refreshOnce();
+                const fresh = await withDeadline(refreshOnce(), timeoutMs, signal);
                 if (!fresh) throw error;
                 return send(request, fresh);
             }

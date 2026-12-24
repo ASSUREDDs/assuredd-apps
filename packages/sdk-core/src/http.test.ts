@@ -291,4 +291,36 @@ describe('http client: no response', () => {
         expect(error).toMatchObject({ status: null, code: 'UNAUTHORIZED', cause });
         expect(fetchImpl).not.toHaveBeenCalled();
     });
+
+    it('gives up on a token provider that never answers, and asks it again next time', async () => {
+        vi.useFakeTimers();
+        try {
+            const never = () => new Promise<string>(() => {});
+            const auth = { getAccessToken: vi.fn(async (): Promise<string | null> => null), refreshAccessToken: vi.fn(never) };
+            const fetchImpl = vi.fn(async () => new Response('null'));
+            const client = createHttpClient(createClientContext(createTestSetup({ auth }).options), fetchImpl as typeof fetch);
+            const request = (options: { timeoutMs?: number; signal?: AbortSignal } = {}) =>
+                client.request({ method: 'GET', path: '/x', schema: z.null(), ...options }).catch((reason: unknown) => reason);
+
+            const short = request({ timeoutMs: 8_000 });
+            const long = request();
+            await vi.advanceTimersByTimeAsync(8_000);
+            expect(await short).toMatchObject({ code: 'NETWORK_ERROR' });
+            await vi.advanceTimersByTimeAsync(7_000);
+            expect(await long).toMatchObject({ code: 'NETWORK_ERROR' });
+            expect(auth.refreshAccessToken).toHaveBeenCalledOnce();
+
+            auth.refreshAccessToken.mockImplementation(async () => 'fresh');
+            expect(await request()).toBeNull();
+
+            auth.getAccessToken.mockImplementation(never);
+            const controller = new AbortController();
+            const cancelled = request({ signal: controller.signal });
+            controller.abort();
+            expect(await cancelled).toMatchObject({ name: 'AbortError' });
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

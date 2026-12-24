@@ -5,6 +5,7 @@ import type { TokenProvider } from './auth';
 import { createDurableStorage, type DurableStorage } from './durable';
 import { createEntrancesModule, type EntrancesModule } from './entrances';
 import { createHttpClient } from './http';
+import { createNotifier } from './notifier';
 import { createObstaclesModule, type ObstaclesModule } from './obstacles';
 import type { LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
 import { createRoutesModule, type RoutesModule } from './routes';
@@ -122,10 +123,12 @@ export function createAssureddClient(options: AssureddClientOptions): AssureddCl
     const context = createClientContext(options);
     const http = createHttpClient(context);
     const queue = createWriteQueue(context, http);
+    const serverChanges = createNotifier();
+    queue.onApplied(() => serverChanges.notify());
     return {
         obstacles: createObstaclesModule(context, http, queue),
-        entrances: createEntrancesModule(http, queue),
-        routes: createRoutesModule(context, http, queue),
+        entrances: createEntrancesModule(http, queue, serverChanges),
+        routes: createRoutesModule(context, http, serverChanges),
         addresses: createAddressesModule(http),
         destroy: () => context.destroy(),
     };

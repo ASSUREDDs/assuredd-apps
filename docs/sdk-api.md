@@ -124,6 +124,7 @@ interface LocationUpdates {
 }
 
 interface NetworkMonitor {
+    /** Call the listener when the network goes away or returns. Repeated reports of the same state are ignored. */
     subscribe(listener: (online: boolean) => void): () => void;
 }
 
@@ -249,9 +250,10 @@ interface RouteState {
 ```
 
 - `loading`: the first route is being built, or the position is not known yet.
-- `error` without a `plan`: the first route could not be built. The watcher tries again every 5 s after a lost connection or a busy server, and every 25 s after a real route error such as `ROUTE_NOT_FOUND`.
+- `error` without a `plan`: the first route could not be built. The watcher tries again every 5 s after a lost connection or a busy server, and every 25 s after any other error, e.g. `ROUTE_NOT_FOUND` or `UNAUTHORIZED`.
 - `error` with a `plan`: the route was valid before, but the server now refuses it, e.g. with `ROUTE_BLOCKED`. `plan` is the last valid route. The checks go on, and the state returns to `ready` once a route exists again.
-- A lost connection or a busy server during a check changes nothing: the last state stays.
+- `error` with the code `UNAUTHORIZED` and a `plan`: the courier is signed out, so the route is no longer kept fresh. The state returns to `ready` after the next check with a valid token.
+- A lost connection, a busy server or a token provider that fails during a check changes nothing: the last state stays.
 - Changes add up in `notice` until `dismissNotice()`. An obstacle that appeared and went away in between is not reported.
 - `stop()` ends the checks. `client.destroy()` stops all watchers.
 
@@ -361,6 +363,7 @@ function isTransientError(error: unknown): boolean; // worth retrying: network, 
 
 Codes are stable within API `/v1`; messages are for people and may change.
 
+- `getAccessToken()` and `refreshAccessToken()` have to answer within the request timeout. After that the request fails with `NETWORK_ERROR`, and the next one asks again.
 - `UNAUTHORIZED` with `status: null` means the SDK did not send the request: `getAccessToken()` returned null and the refresh gave nothing, or one of them threw (the original error is in `cause`).
 - A request cancelled by the host through its `AbortSignal` rejects with the abort reason (an `AbortError`), not with `AssureddError`.
 - When an error response is not ours (for example an HTML page from a proxy), the code comes from the status: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR` for 5xx and so on.

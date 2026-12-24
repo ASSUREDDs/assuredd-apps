@@ -1,16 +1,11 @@
 import type { LngLat, RouteChangeReason, RoutePlan } from '@app/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createClientContext } from './client';
+import { type AssureddClientOptions, createClientContext } from './client';
 import { createHttpClient } from './http';
-import {
-    createRoutesModule,
-    mergeReasons,
-    POSITION_POLL_INTERVAL_MS,
-    ROUTE_CHECK_INTERVAL_MS,
-    ROUTE_RETRY_INTERVAL_MS,
-    SLOW_CHECK_MS,
-} from './routes';
+import { createNotifier } from './notifier';
+import { mergeReasons, POSITION_POLL_INTERVAL_MS, ROUTE_CHECK_INTERVAL_MS, ROUTE_RETRY_INTERVAL_MS, SLOW_CHECK_MS } from './route-watcher';
+import { createRoutesModule } from './routes';
 import { createFakeServer, createTestSetup, fakeObstacle, json, offline, refuse, type Reply, type SentRequest } from './testing';
 import { createWriteQueue } from './write-queue';
 
@@ -37,6 +32,7 @@ const moved: RouteChangeReason = { type: 'destination_changed' };
 const unchanged = () => json(200, { status: 'unchanged' });
 const changed = (next: RoutePlan, ...reasons: RouteChangeReason[]) => json(200, { status: 'changed', plan: next, reasons });
 const isCheck = (sent: SentRequest) => sent.path === '/v1/routes/check';
+const hang: Reply = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
 const later = (ms: number, answer: () => Response): Promise<Response> => new Promise((resolve) => setTimeout(() => resolve(answer()), ms));
 
 function serve(answers: { build?: Reply; check?: Reply; write?: Reply }): Reply {
@@ -47,14 +43,16 @@ function serve(answers: { build?: Reply; check?: Reply; write?: Reply }): Reply 
     };
 }
 
-function setup(reply: Reply = serve({})) {
+function setup(reply: Reply = serve({}), overrides: Partial<AssureddClientOptions> = {}) {
     const base = createTestSetup();
     const logger = { warn: vi.fn(), error: vi.fn() };
-    const context = createClientContext({ ...base.options, logger });
+    const context = createClientContext({ ...base.options, logger, ...overrides });
     const server = createFakeServer(reply);
     const http = createHttpClient(context, server.fetch);
     const queue = createWriteQueue(context, http);
-    const routes = createRoutesModule(context, http, queue);
+    const serverChanges = createNotifier();
+    queue.onApplied(() => serverChanges.notify());
+    const routes = createRoutesModule(context, http, serverChanges);
     const write = () => queue.submit({ type: 'vote_obstacle', obstacleId: fakeObstacle(1).id, vote: 'still_relevant' });
     const count = (path: string) => server.sent.filter((sent) => sent.path === path).length;
     return { routes, server, queue, context, logger, network: base.network, write, builds: () => count('/v1/routes'), checks: () => count('/v1/routes/check') };
@@ -62,8 +60,8 @@ function setup(reply: Reply = serve({})) {
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-async function watching(reply?: Reply) {
-    const all = setup(reply);
+async function watching(reply?: Reply, overrides?: Partial<AssureddClientOptions>) {
+    const all = setup(reply, overrides);
     const position = { current: from as LngLat | null };
     const watcher = all.routes.watch({ to, from: () => position.current });
     await pass(0);
@@ -180,7 +178,6 @@ describe('routes.watch', () => {
         ['no connection', offline],
         ['a 503', () => refuse(503, 'ROUTING_UNAVAILABLE')],
         ['a 429', () => refuse(429, 'TOO_MANY_REQUESTS')],
-        ['a 401', () => refuse(401, 'UNAUTHORIZED')],
     ])('keeps the last route on %s', async (_, check) => {
         const { watcher, server } = await watching();
         const before = watcher.state.get();
@@ -229,9 +226,116 @@ describe('routes.watch', () => {
         expect(watcher.state.get().status).toBe('ready');
 
         await pass(ROUTE_CHECK_INTERVAL_MS - 1);
+        network.setOnline(false);
         network.setOnline(true);
         await pass(ROUTE_CHECK_INTERVAL_MS - 1);
         expect(checks()).toBe(1);
+    });
+
+    it('ignores repeated reports that the network is there', async () => {
+        const { network, checks } = await watching();
+        for (let i = 0; i < 10; i++) {
+            network.setOnline(true);
+            await pass(100);
+        }
+        expect(checks()).toBe(1);
+    });
+
+    it('drops a request sent over a dead connection and asks again when the network returns', async () => {
+        const { watcher, server, network, checks } = await watching();
+        server.reply = hang;
+        network.setOnline(false);
+        await pass(ROUTE_CHECK_INTERVAL_MS + 5_000);
+        const dead = server.sent.at(-1)!;
+        server.reply = serve({ check: () => changed(plan('v2'), added(1)) });
+
+        network.setOnline(true);
+        await pass(0);
+        expect(dead.signal.aborted).toBe(true);
+        expect(checks()).toBe(2);
+        expect(watcher.state.get()).toMatchObject({ status: 'ready', plan: { version: 'v2' }, isUpdating: false });
+    });
+
+    it('asks again at once when checkNow() joined a check that failed, but only once', async () => {
+        const { watcher, server, checks } = await watching(serve({ check: () => later(50, () => refuse(503, 'INTERNAL_ERROR')) }));
+        void watcher.checkNow();
+        const joined = watcher.checkNow();
+        await pass(50);
+        expect(checks()).toBe(2);
+        await pass(50);
+        await joined;
+        await pass(1_000);
+        expect(checks()).toBe(2);
+
+        server.reply = serve({ check: () => later(50, unchanged) });
+        void watcher.checkNow();
+        void watcher.checkNow();
+        await pass(1_000);
+        expect(checks()).toBe(3);
+    });
+
+    it('checks as soon as the position is back when a check had to be skipped', async () => {
+        const { write, position, checks } = await watching();
+        position.current = null;
+        await write();
+        await pass(3 * POSITION_POLL_INTERVAL_MS);
+        expect(checks()).toBe(0);
+        position.current = from;
+        await pass(POSITION_POLL_INTERVAL_MS);
+        expect(checks()).toBe(1);
+    });
+
+    it('shows that the courier is signed out but keeps the route, and recovers after signing in', async () => {
+        const { watcher, server } = await watching(serve({ check: () => refuse(401, 'UNAUTHORIZED') }));
+        await pass(ROUTE_CHECK_INTERVAL_MS);
+        expect(watcher.state.get()).toMatchObject({ status: 'error', error: { code: 'UNAUTHORIZED' }, plan: { version: 'v1' } });
+
+        server.reply = serve({});
+        await pass(ROUTE_CHECK_INTERVAL_MS);
+        expect(watcher.state.get()).toMatchObject({ status: 'ready', error: null });
+    });
+
+    it('does not call the courier signed out when the token provider only fails', async () => {
+        const auth = { getAccessToken: async () => 'token' };
+        const { watcher } = await watching(serve({}), { auth });
+        auth.getAccessToken = async () => {
+            throw new TypeError('Network request failed');
+        };
+        const before = watcher.state.get();
+        await pass(ROUTE_CHECK_INTERVAL_MS);
+        expect(watcher.state.get()).toBe(before);
+    });
+
+    it('asks a signed-out courier for a token every 25 s, not every 5 s', async () => {
+        const refreshAccessToken = vi.fn(async () => null);
+        await watching(serve({}), { auth: { getAccessToken: async () => null, refreshAccessToken } });
+        await pass(4 * ROUTE_CHECK_INTERVAL_MS - 1);
+        expect(refreshAccessToken).toHaveBeenCalledTimes(4);
+    });
+
+    it('goes on after a token provider that never answered', async () => {
+        let isHanging = false;
+        const auth = { getAccessToken: () => (isHanging ? new Promise<string>(() => {}) : Promise.resolve('token')) };
+        const { watcher, checks } = await watching(serve({}), { auth });
+        isHanging = true;
+        await pass(ROUTE_CHECK_INTERVAL_MS + 15_000);
+        expect(watcher.state.get()).toMatchObject({ status: 'ready', isUpdating: false });
+        isHanging = false;
+        await pass(ROUTE_CHECK_INTERVAL_MS);
+        expect(checks()).toBe(1);
+    });
+
+    it('logs an unexpected failure instead of passing it off as an answer of the server', async () => {
+        const logger = { warn: vi.fn(), error: vi.fn() };
+        const failing = createRoutesModule(
+            createClientContext({ ...createTestSetup().options, logger }),
+            { request: () => Promise.reject(new RangeError('bug')) },
+            createNotifier(),
+        );
+        const watcher = failing.watch({ to, from: () => from });
+        await pass(0);
+        expect(watcher.state.get()).toMatchObject({ status: 'error', error: { code: 'INTERNAL_ERROR', status: null } });
+        expect(logger.error).toHaveBeenCalledOnce();
     });
 
     it('checks right after a write reaches the server and shows it at once', async () => {
@@ -280,6 +384,15 @@ describe('routes.watch', () => {
         position.current = null;
         await pass(50);
         expect(watcher.state.get()).toMatchObject({ status: 'ready', isUpdating: false });
+    });
+
+    it('still checks after a write when checkNow() joins the same check later', async () => {
+        const { watcher, write, checks } = await watching(serve({ check: () => later(50, unchanged) }));
+        void watcher.checkNow();
+        await write();
+        void watcher.checkNow();
+        await pass(100);
+        expect(checks()).toBe(2);
     });
 
     it('never misses a write, whenever it arrives around the end of a check', async () => {
@@ -350,6 +463,36 @@ describe('routes.watch', () => {
         await pass(2 * ROUTE_CHECK_INTERVAL_MS);
         expect(checks()).toBe(1);
         expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops every watcher with the client even when the network monitor of the host throws', async () => {
+        const network = {
+            subscribe: () => () => {
+                throw new Error('listener is gone');
+            },
+        };
+        const { routes, server, context, logger } = setup(serve({}), { platform: { ...createTestSetup().options.platform, network } });
+        routes.watch({ to, from: () => from });
+        routes.watch({ to, from: () => from });
+        await pass(0);
+
+        context.destroy();
+        server.sent = [];
+        await pass(4 * ROUTE_CHECK_INTERVAL_MS);
+        expect(server.sent).toEqual([]);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(logger.error).toHaveBeenCalledTimes(2);
+    });
+
+    it('works without network events when subscribing to them fails', async () => {
+        const network = {
+            subscribe: () => {
+                throw new Error('no permission');
+            },
+        };
+        const { watcher, logger } = await watching(serve({}), { platform: { ...createTestSetup().options.platform, network } });
+        expect(watcher.state.get().status).toBe('ready');
+        expect(logger.error).toHaveBeenCalledOnce();
     });
 
     it('stops with the client and does not start after it', async () => {

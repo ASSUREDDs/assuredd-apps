@@ -34,6 +34,10 @@ export function isNetworkError(error: unknown): boolean {
     return error instanceof AssureddError && error.code === NETWORK_ERROR;
 }
 
+export function isSignedOut(error: AssureddError): boolean {
+    return (error.status === 401 || error.code === UNAUTHORIZED) && error.cause === undefined;
+}
+
 export function isUndelivered(error: unknown): boolean {
     if (!(error instanceof AssureddError)) return true;
     if (isTransientError(error) || error.status === 401 || error.code === UNAUTHORIZED) return true;

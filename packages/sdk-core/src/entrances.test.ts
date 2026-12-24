@@ -1,9 +1,10 @@
 import type { CreateEntranceRequest, Entrance } from '@app/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createClientContext } from './client';
 import { createEntrancesModule } from './entrances';
 import { createHttpClient } from './http';
+import { createNotifier } from './notifier';
 import { createFakeServer, createTestSetup, json, offline, refuse, type Reply } from './testing';
 import { createWriteQueue } from './write-queue';
 
@@ -24,7 +25,10 @@ function setup(reply: Reply) {
     const server = createFakeServer(reply);
     const http = createHttpClient(context, server.fetch);
     const queue = createWriteQueue(context, http);
-    return { entrances: createEntrancesModule(http, queue), queue, server };
+    const serverChanges = createNotifier();
+    const changed = vi.fn();
+    serverChanges.subscribe(changed);
+    return { entrances: createEntrancesModule(http, queue, serverChanges), queue, server, changed };
 }
 
 describe('entrances', () => {
@@ -65,14 +69,16 @@ describe('entrances', () => {
     });
 
     it('removes an entrance now or fails, and never queues the removal', async () => {
-        const { entrances, server, queue } = setup(() => new Response(null, { status: 204 }));
+        const { entrances, server, queue, changed } = setup(() => new Response(null, { status: 204 }));
         expect(await entrances.remove(ID)).toBeUndefined();
         expect(server.sent[0]).toMatchObject({ method: 'DELETE', path: `/v1/entrances/${ID}` });
+        expect(changed).toHaveBeenCalledOnce();
 
         server.reply = () => refuse(403, 'FORBIDDEN');
         await expect(entrances.remove(ID)).rejects.toMatchObject({ code: 'FORBIDDEN' });
         server.reply = offline;
         await expect(entrances.remove(ID)).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+        expect(changed).toHaveBeenCalledOnce();
         expect(queue.pending.get()).toEqual([]);
     });
 });
