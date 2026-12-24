@@ -73,7 +73,8 @@ Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41]
 - [x] Obstacles and known obstacles ([#47](https://github.com/ASSUREDDs/assuredd-apps/issues/47)).
 - [x] Addresses, entrances ([#48](https://github.com/ASSUREDDs/assuredd-apps/issues/48)).
 - [x] Route build and route watcher, without React ([#49](https://github.com/ASSUREDDs/assuredd-apps/issues/49)).
-- [ ] Tracking: point selection, batches, sync, delivery state.
+- [x] Deliveries: point selection, batches, delivery state ([#50](https://github.com/ASSUREDDs/assuredd-apps/issues/50)).
+- [ ] Sync module: common flush, timer and network triggers, status, `clear()` ([#51](https://github.com/ASSUREDDs/assuredd-apps/issues/51)).
 - [x] Test runner: Vitest in `sdk-core`, run by `pnpm turbo test` in CI ([#42](https://github.com/ASSUREDDs/assuredd-apps/issues/42)).
 - [x] CI installs the packed SDK in a clean project outside the monorepo, compiles and runs it (`pnpm sdk:check-install`, [#87](https://github.com/ASSUREDDs/assuredd-apps/issues/87)).
 - [ ] Unit tests for every module. Each module task brings its tests; the verification scripts used during the MVP become real tests.

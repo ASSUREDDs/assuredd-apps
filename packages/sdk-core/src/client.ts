@@ -2,6 +2,7 @@ import { API_BASE_PATH } from '@app/contracts';
 
 import { type AddressesModule, createAddressesModule } from './addresses';
 import type { TokenProvider } from './auth';
+import { createDeliveryTracking, type DeliveriesModule } from './deliveries';
 import { createDurableStorage, type DurableStorage } from './durable';
 import { createEntrancesModule, type EntrancesModule } from './entrances';
 import { createHttpClient } from './http';
@@ -28,6 +29,7 @@ export interface AssureddClient {
     readonly entrances: EntrancesModule;
     readonly routes: RoutesModule;
     readonly addresses: AddressesModule;
+    readonly deliveries: DeliveriesModule;
     destroy(): void;
 }
 
@@ -130,6 +132,7 @@ export function createAssureddClient(options: AssureddClientOptions): AssureddCl
         entrances: createEntrancesModule(http, queue, serverChanges),
         routes: createRoutesModule(context, http, serverChanges),
         addresses: createAddressesModule(http),
+        deliveries: createDeliveryTracking(context, http).module,
         destroy: () => context.destroy(),
     };
 }

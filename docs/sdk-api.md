@@ -118,8 +118,8 @@ type LocationPermission = 'always' | 'while_using' | 'denied';
 
 interface LocationUpdates {
     /** `approach`: coarse and battery-friendly. `near`: precise, inside the address zone. */
-    start(mode: LocationMode): Promise<void>;
-    stop(): Promise<void>;
+    start(mode: LocationMode): Promise<void>; // while running: switches to the given mode
+    stop(): Promise<void>; // does nothing when the updates are not running
     permission(): Promise<LocationPermission>;
 }
 
@@ -321,6 +321,17 @@ interface LocationSample {
 ```
 
 Behaviour carried over from the MVP: samples worse than 65 m accuracy or outside the zone are dropped, points go to the server in batches of up to 200, a delivery left open for 12 hours is cancelled automatically.
+
+- **Samples.** A sample without a known accuracy is kept. Samples from before the start, more than 5 minutes in the future, or not newer than the last recorded point are dropped. When the phone clock and the time of the samples differ by the same amount (over 1 minute) in two batches in a row, the SDK takes the difference into account and measures `arrivedAt` by the phone clock.
+- **`start`** saves the delivery and works offline. It throws a `TypeError` for an invalid destination, cuts the label to 160 characters, and rejects when the `location` adapter cannot start: the delivery is then cancelled, also on the server. The `while_using` permission is enough to start.
+- **`processLocations`** resolves once the points are saved, the location mode is switched and one attempt to send is over, at most 10 s after saving. It rejects only when the samples cannot be saved. Without an active delivery it stops the updates.
+- **`resume`** also cancels a delivery older than 12 hours. It rejects when the updates cannot be restarted.
+- **A `location` adapter** that does not answer within 10 s counts as failed.
+- **`markDoorReached` and `cancel`** finish the delivery even when the updates cannot be stopped; the failure goes to the logger. They do nothing without an active delivery. A delivery older than 12 hours is cancelled even by `markDoorReached`.
+- **Sending order:** start of the delivery, events, points. Without network or without a signed-in courier everything waits. When the server fails on one delivery, that one waits and the others are still sent. A successful answer that does not match the contract counts as a failure. Data the server refuses for good is dropped with a warning in the logger; when the start itself is refused, the delivery is removed and `current` becomes `null`.
+- **After `dismiss`** unsent data is still delivered.
+- **`client.destroy()`** stops the location updates. After it `start` rejects and `processLocations` records nothing. An active delivery stays saved, and `resume` of the next client continues it.
+- **On the phone** coordinates and labels are stored as plain text by the `storage` adapter until they are sent. The integration guide must say so.
 
 ### Sync
 

@@ -2,6 +2,8 @@ export type { AddressesModule } from './addresses';
 export type { TokenProvider } from './auth';
 export type { AssureddClient, AssureddClientOptions } from './client';
 export { createAssureddClient } from './client';
+export type { DeliveriesModule, StartDeliveryInput, StartDeliveryResult } from './deliveries';
+export type { Delivery, LocationSample } from './delivery-state';
 export type { EntrancesModule } from './entrances';
 export type { AssureddErrorInit } from './errors';
 export { AssureddError, isNetworkError, isTransientError } from './errors';
