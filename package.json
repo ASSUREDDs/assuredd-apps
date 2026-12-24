@@ -11,7 +11,8 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "dev": "turbo run dev",
-    "sdk:check-install": "bash scripts/sdk/check-packed-install.sh"
+    "sdk:check-install": "bash scripts/sdk/check-packed-install.sh",
+    "sdk:contract-tests": "bash scripts/sdk/contract/run.sh"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

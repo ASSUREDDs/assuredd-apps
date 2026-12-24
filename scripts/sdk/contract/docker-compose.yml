@@ -1,0 +1,38 @@
+name: assuredd-contract-tests
+
+services:
+  db:
+    image: imresamu/postgis:17-3.5-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 1s
+      retries: 60
+
+  api:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/app
+      VALHALLA_URL: ${CONTRACT_VALHALLA_URL:-http://host.docker.internal:8002}
+      ACCESS_TOKEN_SECRET: contract-tests-only-access-token-secret
+      REFRESH_TOKEN_SECRET: contract-tests-only-refresh-token-secret
+    ports:
+      - "127.0.0.1:${CONTRACT_API_PORT:-3551}:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 1s
+      retries: 60
