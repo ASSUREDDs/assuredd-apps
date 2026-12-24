@@ -111,6 +111,7 @@ export function createObstaclesModule(context: ClientContext, http: HttpClient, 
             const filter: ObstacleFilter = { area, kinds: options.kinds };
             if (filter.kinds?.length === 0) return [];
 
+            const { session } = context.storage;
             const delivered: AppliedWrite[] = [];
             journals.add(delivered);
             try {
@@ -121,7 +122,9 @@ export function createObstaclesModule(context: ClientContext, http: HttpClient, 
                     schema: ObstacleListResponseSchema,
                 });
                 const merged = await known
-                    .update((items) => mergeKnown(items, filter, applyDeliveredToList(list, delivered, filter), context.clock()))
+                    .update((items) =>
+                        session.aborted ? items : mergeKnown(items, filter, applyDeliveredToList(list, delivered, filter), context.clock()),
+                    )
                     .catch(logStorageError);
                 const remembered = merged ? knownObstaclesIn(merged, filter, context.clock()) : [];
                 return applyPending(applyDeliveredToList([...remembered, ...list], delivered, filter), queue.pending.get());

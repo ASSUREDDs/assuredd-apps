@@ -2,7 +2,7 @@ import { API_BASE_PATH, ApiErrorResponseSchema } from '@app/contracts';
 import type { z } from 'zod';
 
 import type { ClientContext } from './client';
-import { abortError, withDeadline } from './deadline';
+import { abortError, linkSignals, withDeadline } from './deadline';
 import { AssureddError, INVALID_RESPONSE, NETWORK_ERROR, UNAUTHORIZED } from './errors';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -18,10 +18,12 @@ export interface HttpRequest<T extends z.ZodType> {
     idempotencyKey?: string;
     timeoutMs?: number;
     signal?: AbortSignal;
+    isQueued?: boolean;
 }
 
 export interface HttpClient {
     request<T extends z.ZodType>(request: HttpRequest<T>): Promise<z.infer<T>>;
+    interruptQueued(): void;
 }
 
 type Fetch = typeof fetch;
@@ -70,6 +72,10 @@ function errorFromResponse(status: number, body: unknown): AssureddError {
     return new AssureddError({ status, code, message, issues, details });
 }
 
+function cancelled(by: string): AssureddError {
+    return new AssureddError({ status: null, code: NETWORK_ERROR, message: `The request was cancelled by ${by}` });
+}
+
 function asUnauthorized(message: string, cause: unknown): AssureddError {
     return cause instanceof AssureddError ? cause : new AssureddError({ status: null, code: UNAUTHORIZED, message, cause });
 }
@@ -81,6 +87,7 @@ function tokenDeadline<T>(work: Promise<T>, timeoutMs: number, signal?: AbortSig
 
 export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): HttpClient {
     let refreshing: Promise<string | null> | null = null;
+    let outage = new AbortController();
 
     const readToken = async (): Promise<string | null> => {
         try {
@@ -111,16 +118,11 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
 
     const send = async <T extends z.ZodType>(request: HttpRequest<T>, token: string): Promise<z.infer<T>> => {
         const doFetch = fetchImpl ?? globalThis.fetch;
-        const controller = new AbortController();
-        const external = request.signal;
-        let timedOut = false;
-        if (external?.aborted) throw abortError(external);
-        const abortFromOutside = () => controller.abort(external?.reason);
-        external?.addEventListener('abort', abortFromOutside);
-        const timer = setTimeout(() => {
-            timedOut = true;
-            controller.abort();
-        }, request.timeoutMs ?? context.requestTimeoutMs);
+        const { signal } = request;
+        if (signal?.aborted) throw abortError(signal);
+        const timeout = new AbortController();
+        const linked = linkSignals([signal, timeout.signal]);
+        const timer = setTimeout(() => timeout.abort(), request.timeoutMs ?? context.requestTimeoutMs);
 
         const headers: Record<string, string> = { Accept: 'application/json', Authorization: `Bearer ${token}` };
         if (request.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -134,22 +136,22 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
                 method: request.method,
                 headers,
                 body: request.body === undefined ? undefined : JSON.stringify(request.body),
-                signal: controller.signal,
+                signal: linked.signal,
             });
             status = response.status;
             ok = response.ok;
             text = response.status === 204 ? '' : await response.text();
         } catch (cause) {
-            if (external?.aborted && !timedOut) throw abortError(external);
+            if (signal?.aborted) throw abortError(signal);
             throw new AssureddError({
                 status: null,
                 code: NETWORK_ERROR,
-                message: timedOut ? 'The request timed out' : 'Network request failed',
+                message: timeout.signal.aborted ? 'The request timed out' : 'Network request failed',
                 cause,
             });
         } finally {
             clearTimeout(timer);
-            external?.removeEventListener('abort', abortFromOutside);
+            linked.release();
         }
 
         const body = parseJson(text);
@@ -171,23 +173,45 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
         return parsed.data;
     };
 
+    const perform = async <T extends z.ZodType>(request: HttpRequest<T>): Promise<z.infer<T>> => {
+        const { signal, timeoutMs = context.requestTimeoutMs } = request;
+        if (signal?.aborted) throw abortError(signal);
+        let token = await tokenDeadline(readToken(), timeoutMs, signal);
+        if (!token) {
+            token = await tokenDeadline(refreshOnce(), timeoutMs, signal);
+            if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
+        }
+        try {
+            return await send(request, token);
+        } catch (error) {
+            if (!(error instanceof AssureddError && error.status === 401)) throw error;
+            const fresh = await tokenDeadline(refreshOnce(), timeoutMs, signal);
+            if (!fresh) throw error;
+            return send(request, fresh);
+        }
+    };
+
     return {
         async request(request) {
-            const { signal, timeoutMs = context.requestTimeoutMs } = request;
-            if (signal?.aborted) throw abortError(signal);
-            let token = await tokenDeadline(readToken(), timeoutMs, signal);
-            if (!token) {
-                token = await tokenDeadline(refreshOnce(), timeoutMs, signal);
-                if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
-            }
+            const { session } = context.storage;
+            const interruption = request.isQueued ? outage.signal : undefined;
+            const linked = linkSignals([request.signal, session, interruption]);
             try {
-                return await send(request, token);
+                const answer = await perform({ ...request, signal: linked.signal });
+                if (session.aborted) throw cancelled('sync.clear()');
+                return answer;
             } catch (error) {
-                if (!(error instanceof AssureddError && error.status === 401)) throw error;
-                const fresh = await tokenDeadline(refreshOnce(), timeoutMs, signal);
-                if (!fresh) throw error;
-                return send(request, fresh);
+                if (session.aborted) throw cancelled('sync.clear()');
+                if (interruption?.aborted) throw cancelled('the return of the network');
+                throw error;
+            } finally {
+                linked.release();
             }
+        },
+        interruptQueued() {
+            const interrupted = outage;
+            outage = new AbortController();
+            interrupted.abort();
         },
     };
 }

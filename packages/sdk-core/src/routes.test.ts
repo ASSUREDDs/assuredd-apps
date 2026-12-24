@@ -329,7 +329,7 @@ describe('routes.watch', () => {
         const logger = { warn: vi.fn(), error: vi.fn() };
         const failing = createRoutesModule(
             createClientContext({ ...createTestSetup().options, logger }),
-            { request: () => Promise.reject(new RangeError('bug')) },
+            { request: () => Promise.reject(new RangeError('bug')), interruptQueued: () => {} },
             createNotifier(),
         );
         const watcher = failing.watch({ to, from: () => from });

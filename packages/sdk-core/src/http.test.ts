@@ -261,6 +261,42 @@ describe('http client: no response', () => {
         expect((error as Error).name).toBe('AbortError');
     });
 
+    it('drops every answer that arrives after the storage was cleared', async () => {
+        const { options } = createTestSetup();
+        const context = createClientContext(options);
+        let finish: (text: string) => void = () => {};
+        const response = { status: 200, ok: true, text: () => new Promise<string>((resolve) => (finish = resolve)) };
+        const http = createHttpClient(context, (async () => response) as unknown as typeof fetch);
+        const request = () => http.request({ method: 'GET', path: '/x', schema: z.null() }).catch((e: unknown) => e);
+
+        const late = request();
+        await vi.waitFor(() => expect(finish).toHaveLength(1));
+        await context.storage.clear();
+        finish('null');
+        expect(await late).toMatchObject({ code: 'NETWORK_ERROR', message: expect.stringContaining('sync.clear()') });
+
+        const next = request();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        finish('null');
+        expect(await next).toBeNull();
+    });
+
+    it('interrupts only queued requests, and only those that run', async () => {
+        const { http, fetch } = setup([hanging, hanging, json(200, { id: 'a', count: 1 })]);
+        const controller = new AbortController();
+        const queued = http.request({ method: 'POST', path: '/x', schema: Item, isQueued: true }).catch((e: unknown) => e);
+        const direct = http.request({ method: 'GET', path: '/x', schema: Item, signal: controller.signal }).catch((e: unknown) => e);
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+        http.interruptQueued();
+
+        expect(await queued).toMatchObject({ code: 'NETWORK_ERROR', message: expect.stringContaining('return of the network') });
+        expect(await Promise.race([direct, Promise.resolve('running')])).toBe('running');
+        expect(await http.request({ method: 'POST', path: '/x', schema: Item, isQueued: true })).toEqual({ id: 'a', count: 1 });
+        controller.abort();
+        await direct;
+    });
+
     it('does not call the API with an already cancelled signal', async () => {
         const { http, fetch } = setup([hanging]);
         const controller = new AbortController();

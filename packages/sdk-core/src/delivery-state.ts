@@ -22,7 +22,12 @@ export interface Delivery {
     doorAt: string | null;
     finishedAt: string | null;
     lastMetersSeconds: number | null;
-    unsent: { events: number; points: number };
+    unsent: UnsentTotals;
+}
+
+export interface UnsentTotals {
+    events: number;
+    points: number;
 }
 
 type ClockCheck = TrackedVisit['clockCheck'];
@@ -92,6 +97,15 @@ export function withoutVisit(state: DeliveryState, id: string): DeliveryState {
 
 export function unsentPoints({ chunks, points }: TrackedVisit): number {
     return chunks.reduce((sum, { count }) => sum + count, points.length);
+}
+
+export function unsentTotals({ visits }: DeliveryState): UnsentTotals {
+    const totals = { events: 0, points: 0 };
+    for (const visit of Object.values(visits)) {
+        totals.events += visit.events.length + (visit.isStartSent ? 0 : 1);
+        totals.points += unsentPoints(visit);
+    }
+    return totals;
 }
 
 export function withoutDelivered(state: DeliveryState): DeliveryState {

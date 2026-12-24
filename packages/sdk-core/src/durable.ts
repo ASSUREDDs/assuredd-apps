@@ -20,6 +20,8 @@ export interface DurableEntry<T> {
 
 export interface DurableStorage {
     readonly namespace: string;
+    readonly session: AbortSignal;
+    onClear(listener: () => void): () => void;
     entry<T>(key: string, definition: DurableEntryDefinition<T>): DurableEntry<T>;
     clear(): Promise<void>;
 }
@@ -39,6 +41,8 @@ interface Slot {
 
 interface Namespace {
     barrier: Promise<void>;
+    session: AbortController;
+    clearListeners: Set<() => void>;
     slots: Map<string, Slot>;
 }
 
@@ -54,7 +58,7 @@ function namespaceFor(storage: KeyValueStorage, prefix: string): Namespace {
     }
     let shared = namespaces.get(prefix);
     if (!shared) {
-        shared = { barrier: Promise.resolve(), slots: new Map() };
+        shared = { barrier: Promise.resolve(), session: new AbortController(), clearListeners: new Set(), slots: new Map() };
         namespaces.set(prefix, shared);
     }
     return shared;
@@ -138,15 +142,15 @@ export function createDurableStorage(storage: KeyValueStorage, options: DurableS
     async function write<T>(slot: Slot, storageKey: string, definition: DurableEntryDefinition<T>, value: T): Promise<void> {
         await storage.set(storageKey, JSON.stringify({ v: definition.version ?? 1, data: value }));
         slot.value = value;
-        notify(slot);
+        notify(slot.listeners);
     }
 
-    function notify(slot: Slot): void {
-        for (const listener of [...slot.listeners]) {
+    function notify(listeners: Set<() => void>): void {
+        for (const listener of [...listeners]) {
             try {
                 listener();
             } catch (error) {
-                logger.error('A listener of a stored value failed', error);
+                logger.error('A listener of the storage failed', error);
             }
         }
     }
@@ -154,7 +158,7 @@ export function createDurableStorage(storage: KeyValueStorage, options: DurableS
     function forget(slot: Slot): void {
         slot.loaded = false;
         slot.value = undefined;
-        notify(slot);
+        notify(slot.listeners);
     }
 
     const register = (key: string) =>
@@ -169,8 +173,36 @@ export function createDurableStorage(storage: KeyValueStorage, options: DurableS
             if (keys.includes(key)) await write(indexSlot, prefix, indexDefinition, keys.filter((other) => other !== key));
         });
 
+    const removeAll = async (): Promise<void> => {
+        const indexed = decode(prefix, await storage.get(prefix), indexDefinition);
+        const storageKeys = new Set([...indexed.map((key) => `${prefix}:${key}`), ...shared.slots.keys()]);
+        storageKeys.delete(prefix);
+        const failures: unknown[] = [];
+        for (const storageKey of storageKeys) {
+            try {
+                await storage.remove(storageKey);
+                const slot = shared.slots.get(storageKey);
+                if (slot) forget(slot);
+            } catch (error) {
+                failures.push(error);
+            }
+        }
+        if (failures.length > 0) throw failures[0];
+        await storage.remove(prefix);
+        forget(indexSlot);
+    };
+
     return {
         namespace,
+        get session() {
+            return shared.session.signal;
+        },
+        onClear(listener) {
+            shared.clearListeners.add(listener);
+            return () => {
+                shared.clearListeners.delete(listener);
+            };
+        },
         entry<T>(key: string, definition: DurableEntryDefinition<T>): DurableEntry<T> {
             if (typeof key !== 'string' || !KEY_PATTERN.test(key)) {
                 throw new TypeError(`storage key must match ${KEY_PATTERN}, got ${JSON.stringify(key)}`);
@@ -222,19 +254,13 @@ export function createDurableStorage(storage: KeyValueStorage, options: DurableS
             const done = (async () => {
                 await previous;
                 await Promise.all(pending);
-                try {
-                    const indexed = decode(prefix, await storage.get(prefix), indexDefinition);
-                    const storageKeys = new Set([...indexed.map((key) => `${prefix}:${key}`), ...shared.slots.keys()]);
-                    storageKeys.delete(prefix);
-                    for (const storageKey of storageKeys) {
-                        await storage.remove(storageKey);
-                    }
-                    await storage.remove(prefix);
-                } finally {
-                    for (const slot of shared.slots.values()) forget(slot);
-                }
+                await removeAll();
             })();
             shared.barrier = done.catch(() => undefined);
+            const ended = shared.session;
+            shared.session = new AbortController();
+            ended.abort();
+            notify(shared.clearListeners);
             return done;
         },
     };

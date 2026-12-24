@@ -16,11 +16,15 @@ import {
     newVisit,
     recordSamples,
     toDelivery,
+    type UnsentTotals,
+    unsentTotals,
     wantedMode,
     withVisit,
 } from './delivery-state';
+import type { AssureddError } from './errors';
 import type { HttpClient } from './http';
 import { createLocationSwitch } from './location-switch';
+import { createNotifier } from './notifier';
 import { createPointChunks } from './point-chunks';
 import { createStore, type ReadableStore,readonly } from './store';
 
@@ -47,7 +51,11 @@ export interface DeliveriesModule {
 
 export interface DeliveryTracking {
     module: DeliveriesModule;
+    readonly pending: ReadableStore<UnsentTotals>;
+    readonly lastError: ReadableStore<AssureddError | null>;
+    onSent(listener: () => void): () => void;
     flush(): Promise<void>;
+    stopLocation(): Promise<void>;
 }
 
 export const PROCESSING_BUDGET_MS = 10_000;
@@ -58,7 +66,12 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
     const location = context.location && createLocationSwitch(context.location);
     const entry = context.storage.entry('deliveries', deliveryStateDefinition);
     const current = createStore<Delivery | null>(null, (error) => logger.error('A listener of the current delivery failed', error));
+    const pending = createStore<UnsentTotals>({ events: 0, points: 0 });
+    const lastError = createStore<AssureddError | null>(null);
+    const sent = createNotifier();
     const chunks = createPointChunks(context.storage);
+
+    let isHalted = false;
 
     const logFailure = (message: string) => (error: unknown) => logger.error(message, error);
 
@@ -66,24 +79,31 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
         const visit = currentVisit(state);
         const delivery = visit && toDelivery(visit);
         if (JSON.stringify(delivery) !== JSON.stringify(current.get())) current.set(delivery);
+        pending.set(unsentTotals(state));
+        if (!activeVisit(state)) isHalted = false;
         return state;
     };
     const read = async () => show(await entry.read());
     const change = async (update: (state: DeliveryState) => DeliveryState) => show(await entry.update(update));
 
     const chooseMode = async () => {
-        const mode = wantedMode(await read());
+        const mode = isHalted ? null : wantedMode(await read());
         return context.destroyed ? undefined : mode;
     };
     const switchFailed = logFailure('Changing the location updates failed');
     const restartLocation = async () => location?.apply(chooseMode, { force: true });
     const syncLocation = async () => location?.apply(chooseMode).catch(switchFailed);
 
-    const flush = createDeliverySender(context, http, { read, change }, chunks, () => void syncLocation());
+    const flush = createDeliverySender(context, http, { read, change }, chunks, {
+        sent: () => sent.notify(),
+        refused: (error) => lastError.set(error),
+        visitDropped: () => void syncLocation(),
+    });
     const send = () => flush().catch(logFailure('Sending deliveries failed'));
 
-    const assertUsable = () => {
+    const assertUsable = (session: AbortSignal) => {
         if (context.destroyed) throw new Error('The client was destroyed: a delivery cannot be started');
+        if (session.aborted) throw new Error('sync.clear() was called: the delivery was not started');
     };
 
     const finish = async (status: 'completed' | 'cancelled'): Promise<void> => {
@@ -93,15 +113,24 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
     };
 
     context.onDestroy(entry.subscribe(show));
+    context.onDestroy(context.storage.onClear(() => lastError.set(null)));
     context.onDestroy(() => void location?.apply(async () => null, { force: true }).catch(switchFailed));
     read().catch(logFailure('Reading the saved deliveries failed'));
 
     return {
+        pending: readonly(pending),
+        lastError: readonly(lastError),
+        onSent: (listener) => sent.subscribe(listener),
         flush,
+        async stopLocation() {
+            isHalted = true;
+            await restartLocation().catch(switchFailed);
+        },
         module: {
             current: readonly(current),
             async start({ destination, label }) {
-                assertUsable();
+                const { session } = context.storage;
+                assertUsable(session);
                 if (!LngLatSchema.safeParse(destination).success) {
                     throw new TypeError(`destination must be [longitude, latitude], got ${JSON.stringify(destination)}`);
                 }
@@ -109,7 +138,7 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
                 const running = activeVisit(await read());
                 if (running && !isForgotten(running, context.clock())) return { status: 'already_active', delivery: toDelivery(running) };
                 if ((await location.permission()) === 'denied') return { status: 'permission_denied' };
-                assertUsable();
+                assertUsable(session);
 
                 const id = context.randomUUID();
                 const now = context.clock();
@@ -121,6 +150,8 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
                 });
                 if (state.currentId !== id) return { status: 'already_active', delivery: toDelivery(currentVisit(state)!) };
 
+                assertUsable(session);
+                isHalted = false;
                 try {
                     await restartLocation();
                 } catch (error) {
@@ -131,6 +162,7 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
                     await syncLocation();
                     throw error;
                 }
+                assertUsable(session);
                 void send();
                 return { status: 'started', delivery: toDelivery(visit) };
             },
@@ -150,6 +182,7 @@ export function createDeliveryTracking(context: ClientContext, http: HttpClient)
                 await waitAtMost(Promise.all([switching, send()]), PROCESSING_BUDGET_MS);
             },
             async resume() {
+                isHalted = false;
                 const now = context.clock();
                 const state = await change((before) => {
                     const active = activeVisit(before);
