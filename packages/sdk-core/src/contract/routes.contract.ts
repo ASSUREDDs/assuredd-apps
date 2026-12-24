@@ -1,42 +1,17 @@
-import type { LngLat, Obstacle } from '@app/contracts';
+import type { LngLat } from '@app/contracts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { AssureddClient, RouteWatcher } from '../index';
 import { type Courier, ROUTE_FROM, ROUTE_TO } from './api';
+import { blockRoute, readyPlan, sentValue, wallAround } from './fixtures';
 import { api, exchangesOf, hasRoutes, openDevice, shifted } from './harness';
 
 const WARSAW: LngLat = [21.01, 52.23];
-const METERS_PER_DEGREE = 111_320;
 
 let courier: Courier;
 
 beforeAll(async () => {
     courier = await api.registerCourier();
 });
-
-async function block(client: AssureddClient, center: LngLat): Promise<Obstacle> {
-    const created = await client.obstacles.create({ kind: 'closed_arch', shape: { type: 'circle', center, radiusM: 8 } });
-    if (created.status !== 'sent') throw new Error('The obstacle was queued instead of sent');
-    return created.value;
-}
-
-async function ready(watcher: RouteWatcher) {
-    await vi.waitFor(() => expect(watcher.state.get().status).toBe('ready'), { timeout: 15_000 });
-    return watcher.state.get().plan!;
-}
-
-function ringAround([lng, lat]: LngLat, innerM: number, outerM: number): LngLat[] {
-    const gap = 0.002;
-    const arc = (radiusM: number) =>
-        Array.from({ length: 30 }, (_, index): LngLat => {
-            const angle = gap + ((2 * Math.PI - 2 * gap) * index) / 29;
-            const north = (radiusM * Math.sin(angle)) / METERS_PER_DEGREE;
-            const east = (radiusM * Math.cos(angle)) / (METERS_PER_DEGREE * Math.cos((lat * Math.PI) / 180));
-            return [lng + east, lat + north];
-        });
-    const outline = [...arc(outerM), ...arc(innerM).reverse()];
-    return [...outline, outline[0]!];
-}
 
 describe('without a router', () => {
     it.skipIf(hasRoutes)('reports ROUTING_UNAVAILABLE', async () => {
@@ -63,13 +38,12 @@ describe.skipIf(!hasRoutes)('with a router', () => {
     it('checks the route: a new obstacle, its removal, a new entrance', async () => {
         const { client } = openDevice(courier);
         const watcher = client.routes.watch({ from: () => ROUTE_FROM, to: ROUTE_TO });
-        const plan = await ready(watcher);
+        const plan = await readyPlan(watcher);
         await watcher.checkNow();
         expect(exchangesOf(/^POST \/routes\/check$/)).toHaveLength(1);
         expect(watcher.state.get()).toMatchObject({ plan, notice: null });
 
-        const line = plan.geometry.coordinates;
-        const obstacle = await block(client, line[Math.floor(line.length / 2)]!);
+        const obstacle = await blockRoute(client, plan);
         await vi.waitFor(() => expect(watcher.state.get().notice).toMatchObject([{ type: 'obstacle_added', obstacle: { id: obstacle.id } }]));
         const detour = watcher.state.get().plan!;
         expect(detour.avoided.map(({ id }) => id)).toContain(obstacle.id);
@@ -91,16 +65,14 @@ describe.skipIf(!hasRoutes)('with a router', () => {
 
     it('names the obstacles that block every way', async () => {
         const { client } = openDevice(courier);
-        const polygon = { type: 'Polygon' as const, coordinates: [ringAround(ROUTE_TO, 60, 90)] };
-        const wall = await client.obstacles.create({ kind: 'closed_arch', shape: { type: 'polygon', polygon } });
-        if (wall.status !== 'sent') throw new Error('The obstacle was queued instead of sent');
+        const wall = sentValue(await client.obstacles.create(wallAround(ROUTE_TO, 60, 90)));
 
         await expect(client.routes.build({ from: ROUTE_FROM, to: ROUTE_TO, useEntrance: false })).rejects.toMatchObject({
             status: 422,
             code: 'ROUTE_BLOCKED',
-            details: { obstacleIds: [wall.value.id] },
+            details: { obstacleIds: [wall.id] },
         });
-        await client.obstacles.remove(wall.value.id);
+        await client.obstacles.remove(wall.id);
     });
 
     it('reports ROUTE_NOT_FOUND outside the map area', async () => {

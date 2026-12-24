@@ -1,24 +1,12 @@
-import type { CreateObstacleRequest, LngLat, Obstacle } from '@app/contracts';
+import type { LngLat, Obstacle } from '@app/contracts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { WriteResult } from '../index';
 import type { Courier } from './api';
+import { around, circle, polygon, sentValue } from './fixtures';
 import { api, exchangesOf, openDevice, randomPlace, shifted, wire } from './harness';
 
 let author: Courier;
 let neighbour: Courier;
-
-const circle = (center: LngLat, overrides: Partial<CreateObstacleRequest> = {}): CreateObstacleRequest => ({
-    kind: 'closed_arch',
-    shape: { type: 'circle', center, radiusM: 15 },
-    ...overrides,
-});
-const around = (center: LngLat) => ({ type: 'radius' as const, center, radiusM: 100 });
-
-function valueOf<T>(result: WriteResult<T>): T {
-    if (result.status !== 'sent') throw new Error('The write was queued instead of sent');
-    return result.value;
-}
 
 beforeAll(async () => {
     [author, neighbour] = await Promise.all([api.registerCourier(), api.registerCourier()]);
@@ -30,11 +18,11 @@ describe('online', () => {
         const { client } = openDevice(author);
         const other = openDevice(neighbour).client;
 
-        const obstacle = valueOf(await client.obstacles.create(circle(place, { comment: 'Locked gate' })));
+        const obstacle = sentValue(await client.obstacles.create(circle(place, { comment: 'Locked gate' })));
         expect(obstacle).toMatchObject({ status: 'active', center: place, radiusM: 15, comment: 'Locked gate', createdBy: author.id });
         expect(await other.obstacles.search(around(place))).toEqual([obstacle]);
 
-        const voted = valueOf(await other.obstacles.vote(obstacle.id, 'still_relevant'));
+        const voted = sentValue(await other.obstacles.vote(obstacle.id, 'still_relevant'));
         expect(voted).toMatchObject({ confirmations: { stillRelevant: 1, noLongerRelevant: 0 }, myVote: 'still_relevant' });
         await expect(other.obstacles.remove(obstacle.id)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
 
@@ -50,16 +38,14 @@ describe('online', () => {
         const [lng, lat] = place;
         const { client } = openDevice(author);
         const ring: LngLat[] = [place, shifted(place, 0.0004, 0), shifted(place, 0.0004, 0.0004), place];
-        const polygon = valueOf(
-            await client.obstacles.create({ kind: 'closed_arch', shape: { type: 'polygon', polygon: { type: 'Polygon', coordinates: [ring] } } }),
-        );
-        const incident = valueOf(await client.obstacles.create(circle(place, { kind: 'incident' })));
-        expect(polygon).toMatchObject({ radiusM: null, expiresAt: null, geometry: { type: 'Polygon', coordinates: [ring] } });
+        const area = sentValue(await client.obstacles.create(polygon(ring)));
+        const incident = sentValue(await client.obstacles.create(circle(place, { kind: 'incident' })));
+        expect(area).toMatchObject({ radiusM: null, expiresAt: null, geometry: { type: 'Polygon', coordinates: [ring] } });
         expect(Date.parse(incident.expiresAt!)).toBeGreaterThan(Date.now());
 
         const box = { type: 'bbox' as const, west: lng - 0.001, south: lat - 0.001, east: lng + 0.001, north: lat + 0.001 };
         const idsOf = (list: Obstacle[]) => list.map(({ id }) => id).sort();
-        expect(idsOf(await client.obstacles.search(box))).toEqual([polygon.id, incident.id].sort());
+        expect(idsOf(await client.obstacles.search(box))).toEqual([area.id, incident.id].sort());
         expect(idsOf(await client.obstacles.search(box, { kinds: ['incident'] }))).toEqual([incident.id]);
     });
 });
@@ -68,7 +54,7 @@ describe('offline', () => {
     it('keeps writes made offline and sends them in order when the network returns', async () => {
         const [first, second] = [randomPlace(), randomPlace()];
         const { client, goOffline, goOnline } = openDevice(author);
-        const seenByMe = valueOf(await client.obstacles.create(circle(second)));
+        const seenByMe = sentValue(await client.obstacles.create(circle(second)));
 
         goOffline();
         const kept = await client.obstacles.create(circle(first, { comment: 'Made offline' }));
