@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export type Env = z.infer<typeof EnvSchema>;
+
 const EnvSchema = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().default(3000),
@@ -15,8 +17,6 @@ const EnvSchema = z.object({
     REFRESH_TTL_SEC: z.coerce.number().int().positive().default(2592000),
     API_DOCS_ENABLED: z.stringbool().optional(),
 });
-
-export type Env = z.infer<typeof EnvSchema>;
 
 export function validateEnv(raw: Record<string, unknown>): Env {
     const parsed = EnvSchema.safeParse(raw);

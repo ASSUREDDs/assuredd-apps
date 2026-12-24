@@ -2,18 +2,25 @@ import { z } from 'zod';
 
 import { BoundingBoxSchema, LngLatSchema, PolygonSchema } from './geo';
 
+export type ObstacleKind = z.infer<typeof ObstacleKindSchema>;
+export type ObstacleStatus = z.infer<typeof ObstacleStatusSchema>;
+export type ObstacleVote = z.infer<typeof ObstacleVoteSchema>;
+export type ObstacleShape = z.infer<typeof ObstacleShapeSchema>;
+export type CreateObstacleRequest = z.infer<typeof CreateObstacleRequestSchema>;
+export type Obstacle = z.infer<typeof ObstacleSchema>;
+export type ObstacleListResponse = z.infer<typeof ObstacleListResponseSchema>;
+export type VoteObstacleRequest = z.infer<typeof VoteObstacleRequestSchema>;
+export type SearchObstaclesQuery = z.infer<typeof SearchObstaclesQuerySchema>;
+
 /**
  * Things the route must avoid. An alternate entrance is NOT an obstacle:
  * it changes the destination point instead (see `entrances.ts`).
  */
 export const ObstacleKindSchema = z.enum(['closed_arch', 'incident']);
-export type ObstacleKind = z.infer<typeof ObstacleKindSchema>;
 
 export const ObstacleStatusSchema = z.enum(['active', 'removed', 'expired']);
-export type ObstacleStatus = z.infer<typeof ObstacleStatusSchema>;
 
 export const ObstacleVoteSchema = z.enum(['still_relevant', 'no_longer_relevant']);
-export type ObstacleVote = z.infer<typeof ObstacleVoteSchema>;
 
 export const MAX_OBSTACLE_RADIUS_M = 200;
 export const MAX_OBSTACLE_POLYGON_POINTS = 64;
@@ -33,14 +40,12 @@ export const ObstacleShapeSchema = z.discriminatedUnion('type', [
         }),
     }),
 ]);
-export type ObstacleShape = z.infer<typeof ObstacleShapeSchema>;
 
 export const CreateObstacleRequestSchema = z.object({
     kind: ObstacleKindSchema,
     shape: ObstacleShapeSchema,
     comment: z.string().trim().max(500).optional(),
 });
-export type CreateObstacleRequest = z.infer<typeof CreateObstacleRequestSchema>;
 
 export const ObstacleSchema = z.object({
     id: z.uuid(),
@@ -64,13 +69,10 @@ export const ObstacleSchema = z.object({
     /** The calling courier's own mark, if any. */
     myVote: ObstacleVoteSchema.nullable(),
 });
-export type Obstacle = z.infer<typeof ObstacleSchema>;
 
 export const ObstacleListResponseSchema = z.object({ items: z.array(ObstacleSchema) });
-export type ObstacleListResponse = z.infer<typeof ObstacleListResponseSchema>;
 
 export const VoteObstacleRequestSchema = z.object({ vote: ObstacleVoteSchema });
-export type VoteObstacleRequest = z.infer<typeof VoteObstacleRequestSchema>;
 
 export const MAX_SEARCH_RADIUS_M = 5000;
 export const MAX_BBOX_SPAN_DEG = 0.5;
@@ -128,4 +130,3 @@ export const SearchObstaclesQuerySchema = z
         },
         { message: 'Provide either bbox, or lng + lat + radiusM' },
     );
-export type SearchObstaclesQuery = z.infer<typeof SearchObstaclesQuerySchema>;

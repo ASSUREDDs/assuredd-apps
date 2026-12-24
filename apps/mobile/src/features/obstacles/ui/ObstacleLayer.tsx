@@ -6,20 +6,6 @@ import { OBSTACLE_COLORS } from '@/entities/obstacle/lib/obstacle-style';
 import type { PendingObstacle } from '@/entities/obstacle/lib/pending-obstacle';
 import { colors } from '@/shared/ui/theme/colors';
 
-const COLOR_BY_KIND = [
-    'match',
-    ['get', 'kind'],
-    'closed_arch',
-    OBSTACLE_COLORS.closed_arch,
-    'incident',
-    OBSTACLE_COLORS.incident,
-    '#888888',
-] as const;
-
-// Obstacles added without a connection ("pending") are drawn faded, so they read as "not sent yet".
-const ZONE_FILL_STYLE = { fillColor: COLOR_BY_KIND, fillOpacity: ['case', ['get', 'pending'], 0.1, 0.22] } as const;
-const ZONE_LINE_STYLE = { lineColor: COLOR_BY_KIND, lineWidth: 2, lineOpacity: ['case', ['get', 'pending'], 0.45, 0.8] } as const;
-
 interface PressEvent {
     features: { properties?: Record<string, unknown> | null }[];
 }
@@ -39,6 +25,20 @@ interface ObstacleLayerProps {
     selectedId: string | null;
     onSelect: (id: string) => void;
 }
+
+const COLOR_BY_KIND = [
+    'match',
+    ['get', 'kind'],
+    'closed_arch',
+    OBSTACLE_COLORS.closed_arch,
+    'incident',
+    OBSTACLE_COLORS.incident,
+    '#888888',
+] as const;
+
+// Obstacles added without a connection ("pending") are drawn faded, so they read as "not sent yet".
+const ZONE_FILL_STYLE = { fillColor: COLOR_BY_KIND, fillOpacity: ['case', ['get', 'pending'], 0.1, 0.22] } as const;
+const ZONE_LINE_STYLE = { lineColor: COLOR_BY_KIND, lineWidth: 2, lineOpacity: ['case', ['get', 'pending'], 0.45, 0.8] } as const;
 
 /** Zones (the area to avoid) with a tappable marker on each. Must be rendered inside a map. */
 export function ObstacleLayer({ obstacles, pins, pending, selectedId, onSelect }: ObstacleLayerProps) {

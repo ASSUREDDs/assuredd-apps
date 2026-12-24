@@ -1,5 +1,6 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 
+import { KEY_PATTERN, StoredKeysSchema } from './durable-schemas';
 import type { KeyValueStorage, Logger } from './platform';
 
 export interface DurableEntryDefinition<T> {
@@ -43,8 +44,6 @@ interface Namespace {
 
 export const DEFAULT_NAMESPACE = 'default';
 
-const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
-
 const namespacesByStorage = new WeakMap<KeyValueStorage, Map<string, Namespace>>();
 
 function namespaceFor(storage: KeyValueStorage, prefix: string): Namespace {
@@ -83,7 +82,7 @@ function isEnvelope(value: unknown): value is { v: number; data: unknown } {
 }
 
 const indexDefinition: DurableEntryDefinition<string[]> = {
-    schema: z.array(z.string().regex(KEY_PATTERN)),
+    schema: StoredKeysSchema,
     fallback: [],
 };
 

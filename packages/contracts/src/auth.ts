@@ -1,8 +1,23 @@
 import { z } from 'zod';
 import { isValidPhoneNumber } from 'libphonenumber-js';
 
-export const GenderSchema = z.enum(['male', 'female', 'other']);
 export type Gender = z.infer<typeof GenderSchema>;
+export type Phone = z.infer<typeof PhoneSchema>;
+export type Address = z.infer<typeof AddressSchema>;
+export type User = z.infer<typeof UserSchema>;
+
+export type LoginRequest = z.infer<typeof LoginRequestSchema>;
+export type LoginResponse = z.infer<typeof LoginResponseSchema>;
+
+export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
+export type RegisterResponse = z.infer<typeof RegisterResponseSchema>;
+
+export type RefreshRequest = z.infer<typeof RefreshRequestSchema>;
+export type RefreshResponse = z.infer<typeof RefreshResponseSchema>;
+
+export type LogoutRequest = z.infer<typeof LogoutRequestSchema>;
+
+export const GenderSchema = z.enum(['male', 'female', 'other']);
 
 export const PhoneSchema = z
     .object({
@@ -12,7 +27,6 @@ export const PhoneSchema = z
     .refine((phone) => isValidPhoneNumber(`${phone.countryCode}${phone.number}`), {
         message: 'Invalid phone number for the given country code',
     });
-export type Phone = z.infer<typeof PhoneSchema>;
 
 export const AddressSchema = z.object({
     city: z.string().min(1),
@@ -21,7 +35,6 @@ export const AddressSchema = z.object({
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
 });
-export type Address = z.infer<typeof AddressSchema>;
 
 export const UserSchema = z.object({
     id: z.uuid(),
@@ -32,7 +45,6 @@ export const UserSchema = z.object({
     gender: GenderSchema,
     address: AddressSchema,
 });
-export type User = z.infer<typeof UserSchema>;
 
 export const LoginRequestSchema = z.object({
     email: z.email(),
@@ -44,9 +56,6 @@ export const LoginResponseSchema = z.object({
     refreshToken: z.string(),
     user: UserSchema,
 });
-
-export type LoginRequest = z.infer<typeof LoginRequestSchema>;
-export type LoginResponse = z.infer<typeof LoginResponseSchema>;
 
 export const RegisterRequestSchema = z.object({
     email: z.email(),
@@ -64,9 +73,6 @@ export const RegisterResponseSchema = z.object({
     user: UserSchema,
 });
 
-export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
-export type RegisterResponse = z.infer<typeof RegisterResponseSchema>;
-
 export const RefreshRequestSchema = z.object({
     refreshToken: z.string(),
 });
@@ -76,11 +82,6 @@ export const RefreshResponseSchema = z.object({
     refreshToken: z.string(),
 });
 
-export type RefreshRequest = z.infer<typeof RefreshRequestSchema>;
-export type RefreshResponse = z.infer<typeof RefreshResponseSchema>;
-
 export const LogoutRequestSchema = z.object({
     refreshToken: z.string(),
 });
-
-export type LogoutRequest = z.infer<typeof LogoutRequestSchema>;

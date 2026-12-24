@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+export type ApiErrorIssue = z.infer<typeof ApiErrorIssueSchema>;
+export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;
+
 export const API_BASE_PATH = '/v1';
 
 export const ApiErrorIssueSchema = z.object({
@@ -13,6 +16,3 @@ export const ApiErrorResponseSchema = z.looseObject({
     message: z.string(),
     issues: z.array(ApiErrorIssueSchema).optional(),
 });
-
-export type ApiErrorIssue = z.infer<typeof ApiErrorIssueSchema>;
-export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;

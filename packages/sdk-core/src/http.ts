@@ -1,5 +1,5 @@
 import { API_BASE_PATH, ApiErrorResponseSchema } from '@app/contracts';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import type { ClientContext } from './client';
 import { abortError, withDeadline } from './deadline';
@@ -25,8 +25,6 @@ export interface HttpClient {
 }
 
 type Fetch = typeof fetch;
-
-export const NoContentSchema = z.null().transform(() => undefined);
 
 const STATUS_CODES: Partial<Record<number, string>> = {
     400: 'BAD_REQUEST',

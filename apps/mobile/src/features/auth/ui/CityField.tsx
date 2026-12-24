@@ -17,14 +17,20 @@ import { indexCities, searchCities, type City, type IndexedCity } from '@/shared
 import { loadUkrainianCities } from '@/shared/lib/ukraine-cities';
 import { colors } from '@/shared/ui/theme/colors';
 
-/** How many rows are rendered at once; more are added as the list is scrolled. */
-const PAGE_SIZE = 30;
-
 interface CityFieldProps {
     value: string;
     error?: string;
     onSelect: (city: City) => void;
 }
+
+interface CityPickerProps {
+    selectedName: string;
+    onClose: () => void;
+    onSelect: (city: City) => void;
+}
+
+/** How many rows are rendered at once; more are added as the list is scrolled. */
+const PAGE_SIZE = 30;
 
 /** A field that opens a searchable list of every city in Ukraine. */
 export function CityField({ value, error, onSelect }: CityFieldProps) {
@@ -58,12 +64,6 @@ export function CityField({ value, error, onSelect }: CityFieldProps) {
             ) : null}
         </View>
     );
-}
-
-interface CityPickerProps {
-    selectedName: string;
-    onClose: () => void;
-    onSelect: (city: City) => void;
 }
 
 function CityPicker({ selectedName, onClose, onSelect }: CityPickerProps) {

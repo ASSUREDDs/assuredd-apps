@@ -10,6 +10,11 @@ export interface City {
     aliases: string[];
 }
 
+export interface IndexedCity {
+    city: City;
+    names: string[];
+}
+
 /** Lowercase, no apostrophes or hyphens, ё = е: "Кам'янець-Подільський" matches "кам янець подільський". */
 export function normalizeForSearch(text: string): string {
     return text
@@ -60,11 +65,6 @@ function scoreName(name: string, query: string): number {
         }
     }
     return NO_MATCH;
-}
-
-export interface IndexedCity {
-    city: City;
-    names: string[];
 }
 
 export function indexCities(cities: City[]): IndexedCity[] {

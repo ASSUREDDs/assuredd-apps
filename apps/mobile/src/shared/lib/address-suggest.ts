@@ -1,26 +1,6 @@
-import { z } from 'zod';
-
 import { MAPBOX_TOKEN } from '../config/env';
+import { type GeocodeFeature, GeocodeResponseSchema } from './address-suggest.schema';
 import type { Coordinates } from './geocode';
-
-const FORWARD_GEOCODE_URL = 'https://api.mapbox.com/search/geocode/v6/forward';
-const STREET_LIMIT = 5;
-
-const ResponseSchema = z.object({
-    features: z.array(
-        z.object({
-            properties: z.object({
-                mapbox_id: z.string(),
-                name: z.string(),
-                place_formatted: z.string().optional(),
-                coordinates: z.object({ latitude: z.number(), longitude: z.number() }),
-                context: z.object({ place: z.object({ name: z.string() }).optional() }).optional(),
-            }),
-        }),
-    ),
-});
-
-type Feature = z.infer<typeof ResponseSchema>['features'][number];
 
 interface ForwardGeocodeOptions {
     query: string;
@@ -30,7 +10,19 @@ interface ForwardGeocodeOptions {
     signal?: AbortSignal;
 }
 
-async function forwardGeocode({ query, types, limit, proximity, signal }: ForwardGeocodeOptions): Promise<Feature[]> {
+export interface AddressSuggestion {
+    id: string;
+    street: string;
+    city: string;
+    description: string;
+    latitude: number;
+    longitude: number;
+}
+
+const FORWARD_GEOCODE_URL = 'https://api.mapbox.com/search/geocode/v6/forward';
+const STREET_LIMIT = 5;
+
+async function forwardGeocode({ query, types, limit, proximity, signal }: ForwardGeocodeOptions): Promise<GeocodeFeature[]> {
     if (!MAPBOX_TOKEN) return [];
 
     const params = [
@@ -52,21 +44,12 @@ async function forwardGeocode({ query, types, limit, proximity, signal }: Forwar
         throw new Error(`Mapbox geocoding failed with status ${res.status}`);
     }
 
-    const parsed = ResponseSchema.safeParse(await res.json());
+    const parsed = GeocodeResponseSchema.safeParse(await res.json());
     if (!parsed.success) {
         throw new Error('Unexpected response from Mapbox geocoding');
     }
 
     return parsed.data.features;
-}
-
-export interface AddressSuggestion {
-    id: string;
-    street: string;
-    city: string;
-    description: string;
-    latitude: number;
-    longitude: number;
 }
 
 export async function suggestUkrainianStreets(

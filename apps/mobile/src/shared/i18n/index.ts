@@ -4,8 +4,9 @@ import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
 import uk from './locales/uk.json';
 
-export const SUPPORTED_LANGUAGES = ['en', 'uk'] as const;
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
+
+export const SUPPORTED_LANGUAGES = ['en', 'uk'] as const;
 export const DEFAULT_LANGUAGE: SupportedLanguage = 'en';
 
 function isSupportedLanguage(languageCode: string | null): languageCode is SupportedLanguage {

@@ -9,11 +9,6 @@ import type { LngLat } from '@/shared/lib/geo';
 
 import { buildRoute, checkRoute } from '../api/route.api';
 
-/** The app asks the server whether the route is still valid this often, and when it comes to the foreground. */
-const CHECK_INTERVAL_MS = 25_000;
-/** A quick background check stays invisible; one that takes longer than this shows "updating". */
-const SLOW_CHECK_MS = 400;
-
 export type RouteStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 interface RouteState {
@@ -24,12 +19,17 @@ interface RouteState {
     notice: RouteChangeReason[] | null;
 }
 
-const IDLE: RouteState = { status: 'idle', plan: null, error: null, notice: null };
-
 interface UseRouteParams {
     from: LngLat | null;
     to: LngLat | null;
 }
+
+/** The app asks the server whether the route is still valid this often, and when it comes to the foreground. */
+const CHECK_INTERVAL_MS = 25_000;
+/** A quick background check stays invisible; one that takes longer than this shows "updating". */
+const SLOW_CHECK_MS = 400;
+
+const IDLE: RouteState = { status: 'idle', plan: null, error: null, notice: null };
 
 /**
  * Builds a route once per destination, then keeps it fresh by polling `/routes/check`.

@@ -2,10 +2,10 @@ import type { Obstacle, ObstacleKind } from '@app/contracts';
 
 import type { Bounds } from '@/shared/lib/geo';
 
+export type KnownObstacles = Record<string, Obstacle>;
+
 /** How many obstacles are remembered between sessions. The nearest areas the courier looked at stay; the rest age out. */
 export const MAX_KNOWN = 400;
-
-export type KnownObstacles = Record<string, Obstacle>;
 
 const isInside = (point: [number, number], bounds: Bounds) =>
     point[0] >= bounds.west && point[0] <= bounds.east && point[1] >= bounds.south && point[1] <= bounds.north;

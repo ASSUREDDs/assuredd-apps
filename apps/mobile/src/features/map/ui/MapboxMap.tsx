@@ -9,17 +9,6 @@ import { colors } from '@/shared/ui/theme/colors';
 import { UKRAINE_BOUNDS, UKRAINE_MAX_ZOOM, UKRAINE_MIN_ZOOM, ZOOM_STEP, type LngLat } from '../lib/ukraine';
 import { useLocationPermission } from '../model/use-location-permission';
 
-void Mapbox.setAccessToken(MAPBOX_TOKEN);
-
-const LOCATION_PULSING = { isEnabled: true, color: colors.primary, radius: 'accuracy' } as const;
-
-const MARKER_STYLE = {
-    circleRadius: 9,
-    circleColor: colors.primary,
-    circleStrokeWidth: 3,
-    circleStrokeColor: '#ffffff',
-} as const;
-
 interface MapboxMapProps {
     center: LngLat;
     zoom: number;
@@ -35,6 +24,17 @@ interface MapboxMapProps {
     /** Space the camera keeps free around `fitTo`, for overlays above and below the map. */
     fitPadding?: { top: number; bottom: number };
 }
+
+void Mapbox.setAccessToken(MAPBOX_TOKEN);
+
+const LOCATION_PULSING = { isEnabled: true, color: colors.primary, radius: 'accuracy' } as const;
+
+const MARKER_STYLE = {
+    circleRadius: 9,
+    circleColor: colors.primary,
+    circleStrokeWidth: 3,
+    circleStrokeColor: '#ffffff',
+} as const;
 
 const FIT_SIDE_PADDING = 48;
 const FIT_DURATION_MS = 600;

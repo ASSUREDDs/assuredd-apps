@@ -1,29 +1,8 @@
 import type { LngLat } from '@domain/shared/geo';
 
-export const ObstacleKind = {
-    ClosedArch: 'closed_arch',
-    Incident: 'incident',
-} as const;
 export type ObstacleKind = (typeof ObstacleKind)[keyof typeof ObstacleKind];
-
-export const ObstacleStatus = {
-    Active: 'active',
-    Removed: 'removed',
-    Expired: 'expired',
-} as const;
 export type ObstacleStatus = (typeof ObstacleStatus)[keyof typeof ObstacleStatus];
-
-export const ObstacleVote = {
-    StillRelevant: 'still_relevant',
-    NoLongerRelevant: 'no_longer_relevant',
-} as const;
 export type ObstacleVote = (typeof ObstacleVote)[keyof typeof ObstacleVote];
-
-export const RemovalReason = {
-    Manual: 'manual',
-    Dismissed: 'dismissed',
-    Expired: 'expired',
-} as const;
 export type RemovalReason = (typeof RemovalReason)[keyof typeof RemovalReason];
 
 export type ObstacleShape =
@@ -56,6 +35,28 @@ export interface ObstacleView {
     confirmations: { stillRelevant: number; noLongerRelevant: number };
     myVote: ObstacleVote | null;
 }
+
+export const ObstacleKind = {
+    ClosedArch: 'closed_arch',
+    Incident: 'incident',
+} as const;
+
+export const ObstacleStatus = {
+    Active: 'active',
+    Removed: 'removed',
+    Expired: 'expired',
+} as const;
+
+export const ObstacleVote = {
+    StillRelevant: 'still_relevant',
+    NoLongerRelevant: 'no_longer_relevant',
+} as const;
+
+export const RemovalReason = {
+    Manual: 'manual',
+    Dismissed: 'dismissed',
+    Expired: 'expired',
+} as const;
 
 export function isObstacleActive(obstacle: Pick<ObstacleView, 'status' | 'expiresAt'>, now: Date): boolean {
     if (obstacle.status !== ObstacleStatus.Active) return false;

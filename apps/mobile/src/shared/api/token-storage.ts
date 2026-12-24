@@ -1,12 +1,12 @@
 import * as SecureStore from 'expo-secure-store';
 
-const ACCESS_TOKEN_KEY = 'access_token';
-const REFRESH_TOKEN_KEY = 'refresh_token';
-
 export interface TokenPair {
     accessToken: string;
     refreshToken: string;
 }
+
+const ACCESS_TOKEN_KEY = 'access_token';
+const REFRESH_TOKEN_KEY = 'refresh_token';
 
 export async function getTokens(): Promise<TokenPair | null> {
     const [accessToken, refreshToken] = await Promise.all([

@@ -19,8 +19,6 @@ import { useRegister } from '../model/use-register';
 import { CityField } from './CityField';
 import { StreetField } from './StreetField';
 
-const GENDER_OPTIONS = GenderSchema.options;
-
 interface FormValues {
     email: string;
     password: string;
@@ -33,6 +31,8 @@ interface FormValues {
     street: string;
     houseNumber: string;
 }
+
+const GENDER_OPTIONS = GenderSchema.options;
 
 const initialValues: FormValues = {
     email: '',

@@ -4,14 +4,14 @@ import type { ObstacleKind, ObstacleView } from '@domain/obstacles/obstacle.enti
 import { OBSTACLE_REPOSITORY, type ObstacleRepository, type SearchArea } from '@domain/obstacles/obstacle.repository';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
-const SEARCH_LIMIT = 200;
-
 export interface SearchObstaclesInput {
     tenantId: string;
     userId: string;
     area: SearchArea;
     kinds?: ObstacleKind[];
 }
+
+const SEARCH_LIMIT = 200;
 
 @Injectable()
 export class SearchObstaclesUseCase {

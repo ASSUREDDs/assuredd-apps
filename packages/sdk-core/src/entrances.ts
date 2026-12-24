@@ -1,6 +1,7 @@
 import { type CreateEntranceRequest, type Entrance, EntranceListResponseSchema, type LngLat } from '@app/contracts';
 
-import { type HttpClient, NoContentSchema } from './http';
+import type { HttpClient } from './http';
+import { NoContentSchema } from './http-schemas';
 import type { Notifier } from './notifier';
 import type { WriteQueue, WriteResult } from './write-queue';
 

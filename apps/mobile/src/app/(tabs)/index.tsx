@@ -28,6 +28,11 @@ import { isInside, type Bounds, type LngLat } from '@/shared/lib/geo';
 import { useDeviceLocation } from '@/shared/lib/use-device-location';
 import { colors } from '@/shared/ui/theme/colors';
 
+interface Destination {
+    point: LngLat;
+    label: string | null;
+}
+
 // The map layers import the native Mapbox module, which Expo Go does not have. They are loaded only
 // when the map is available, exactly like the map itself (see AppMap).
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -48,11 +53,6 @@ const UKRAINE: Bounds = {
     east: UKRAINE_BOUNDS.ne[0],
     north: UKRAINE_BOUNDS.ne[1],
 };
-
-interface Destination {
-    point: LngLat;
-    label: string | null;
-}
 
 export default function MapScreen() {
     const { t } = useTranslation();

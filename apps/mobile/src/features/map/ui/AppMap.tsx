@@ -8,11 +8,6 @@ import { colors } from '@/shared/ui/theme/colors';
 import { mapUnavailableReason, type MapUnavailableReason } from '../lib/mapbox';
 import { CITY_ZOOM, UKRAINE_CENTER, UKRAINE_ZOOM, type LngLat } from '../lib/ukraine';
 
-const MESSAGE_KEYS: Record<MapUnavailableReason, string> = {
-    'expo-go': 'map.unavailableExpoGo',
-    'no-token': 'map.unavailableNoToken',
-};
-
 interface AppMapProps {
     center?: LngLat;
     children?: ReactNode;
@@ -22,6 +17,11 @@ interface AppMapProps {
     fitTo?: LngLat[] | null;
     fitPadding?: { top: number; bottom: number };
 }
+
+const MESSAGE_KEYS: Record<MapUnavailableReason, string> = {
+    'expo-go': 'map.unavailableExpoGo',
+    'no-token': 'map.unavailableNoToken',
+};
 
 export function AppMap({ center, children, ...mapProps }: AppMapProps) {
     const { t } = useTranslation();

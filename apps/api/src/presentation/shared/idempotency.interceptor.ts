@@ -17,8 +17,6 @@ import { ApiHeader } from '@nestjs/swagger';
 import type { AccessTokenPayload } from '@application/auth/ports/token.port';
 import { IDEMPOTENCY_STORE, type IdempotencyStore } from '@application/shared/ports/idempotency-store.port';
 
-export const IDEMPOTENCY_HEADER = 'idempotency-key';
-
 interface HttpRequestLike {
     method: string;
     originalUrl: string;
@@ -31,6 +29,8 @@ interface HttpResponseLike {
     statusCode: number;
     status(code: number): this;
 }
+
+export const IDEMPOTENCY_HEADER = 'idempotency-key';
 
 /**
  * Makes a mutating endpoint safe to retry. The client sends a unique `Idempotency-Key`

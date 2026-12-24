@@ -1,8 +1,8 @@
 import * as Location from 'expo-location';
 
-export const TRACKING_TASK = 'assuredd-courier-tracking';
-
 export type TrackingPhase = 'approach' | 'near';
+
+export const TRACKING_TASK = 'assuredd-courier-tracking';
 
 const NOTIFICATION = {
     notificationTitle: 'Delivery in progress',

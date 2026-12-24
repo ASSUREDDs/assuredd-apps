@@ -3,6 +3,13 @@ import { z } from 'zod';
 import { LineStringSchema, LngLatSchema } from './geo';
 import { ObstacleKindSchema } from './obstacles';
 
+export type RouteRequest = z.infer<typeof RouteRequestSchema>;
+export type AvoidedObstacle = z.infer<typeof AvoidedObstacleSchema>;
+export type RoutePlan = z.infer<typeof RoutePlanSchema>;
+export type CheckRouteRequest = z.infer<typeof CheckRouteRequestSchema>;
+export type RouteChangeReason = z.infer<typeof RouteChangeReasonSchema>;
+export type CheckRouteResponse = z.infer<typeof CheckRouteResponseSchema>;
+
 /** Stage 2 works on the last few hundred meters; anything much longer is a mistake. */
 export const MAX_ROUTE_DISTANCE_M = 15_000;
 
@@ -14,7 +21,6 @@ export const RouteRequestSchema = z.object({
     /** Lead to a known entrance of the house instead of the address point (default true). */
     useEntrance: z.boolean().default(true),
 });
-export type RouteRequest = z.infer<typeof RouteRequestSchema>;
 
 export const RouteDestinationSchema = z.object({
     point: LngLatSchema,
@@ -28,7 +34,6 @@ export const AvoidedObstacleSchema = z.object({
     comment: z.string().nullable(),
     center: LngLatSchema,
 });
-export type AvoidedObstacle = z.infer<typeof AvoidedObstacleSchema>;
 
 export const RoutePlanSchema = z.object({
     geometry: LineStringSchema,
@@ -45,7 +50,6 @@ export const RoutePlanSchema = z.object({
     /** Changes when the destination or the set of avoided obstacles changes. Send it back to `/routes/check`. */
     version: z.string(),
 });
-export type RoutePlan = z.infer<typeof RoutePlanSchema>;
 
 export const CheckRouteRequestSchema = RouteRequestSchema.extend({
     known: z.object({
@@ -53,20 +57,17 @@ export const CheckRouteRequestSchema = RouteRequestSchema.extend({
         avoidedObstacleIds: z.array(z.uuid()).max(100),
     }),
 });
-export type CheckRouteRequest = z.infer<typeof CheckRouteRequestSchema>;
 
 export const RouteChangeReasonSchema = z.discriminatedUnion('type', [
     z.object({ type: z.literal('obstacle_added'), obstacle: AvoidedObstacleSchema }),
     z.object({ type: z.literal('obstacle_removed'), obstacleId: z.uuid() }),
     z.object({ type: z.literal('destination_changed') }),
 ]);
-export type RouteChangeReason = z.infer<typeof RouteChangeReasonSchema>;
 
 export const CheckRouteResponseSchema = z.discriminatedUnion('status', [
     z.object({ status: z.literal('unchanged') }),
     z.object({ status: z.literal('changed'), plan: RoutePlanSchema, reasons: z.array(RouteChangeReasonSchema) }),
 ]);
-export type CheckRouteResponse = z.infer<typeof CheckRouteResponseSchema>;
 
 /** Error `code` values the routes endpoints can return. */
 export const RouteErrorCode = {

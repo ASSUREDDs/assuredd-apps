@@ -1,20 +1,6 @@
-export const Gender = {
-    Male: 'male',
-    Female: 'female',
-    Other: 'other',
-} as const;
-
 export type Gender = (typeof Gender)[keyof typeof Gender];
 
-export const UserRole = {
-    Courier: 'courier',
-    Admin: 'admin',
-} as const;
-
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
-
-// MVP: every self-registered user joins this tenant (seeded by migration). Admins reassign later.
-export const DEFAULT_TENANT_ID = '00000000-0000-4000-8000-000000000001';
 
 export interface Phone {
     countryCode: string;
@@ -44,6 +30,20 @@ export interface User {
 }
 
 export type PublicUser = Omit<User, 'passwordHash'>;
+
+export const Gender = {
+    Male: 'male',
+    Female: 'female',
+    Other: 'other',
+} as const;
+
+export const UserRole = {
+    Courier: 'courier',
+    Admin: 'admin',
+} as const;
+
+// MVP: every self-registered user joins this tenant (seeded by migration). Admins reassign later.
+export const DEFAULT_TENANT_ID = '00000000-0000-4000-8000-000000000001';
 
 export function toPublicUser(user: User): PublicUser {
     return {

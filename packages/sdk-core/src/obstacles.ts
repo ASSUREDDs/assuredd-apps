@@ -4,11 +4,9 @@ import {
     type Obstacle,
     type ObstacleKind,
     ObstacleListResponseSchema,
-    ObstacleSchema,
     type ObstacleVote,
     type Polygon,
 } from '@app/contracts';
-import { z } from 'zod';
 
 import type { ClientContext } from './client';
 import type { DurableEntryDefinition } from './durable';
@@ -25,6 +23,7 @@ import {
     type ObstacleFilter,
     type SearchArea,
 } from './known-obstacles';
+import { KnownObstaclesSchema } from './obstacle-schemas';
 import { createStore, type ReadableStore,readonly } from './store';
 import type { AppliedWrite, QueuedWrite, WriteQueue, WriteResult } from './write-queue';
 
@@ -47,7 +46,7 @@ export interface ObstaclesModule {
 }
 
 const knownDefinition: DurableEntryDefinition<KnownObstacles> = {
-    schema: z.record(z.string(), ObstacleSchema),
+    schema: KnownObstaclesSchema,
     fallback: {},
 };
 
