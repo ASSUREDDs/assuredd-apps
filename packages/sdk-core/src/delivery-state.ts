@@ -5,11 +5,6 @@ import type { DurableEntryDefinition } from './durable';
 import { distanceM } from './geo';
 import type { LocationMode } from './platform';
 
-export const MAX_ACCURACY_M = 65;
-export const MAX_DELIVERY_AGE_MS = 12 * 60 * 60 * 1_000;
-export const FUTURE_TOLERANCE_MS = 5 * 60 * 1_000;
-export const CLOCK_TOLERANCE_MS = 60 * 1_000;
-
 export interface LocationSample {
     longitude: number;
     latitude: number;
@@ -29,6 +24,18 @@ export interface Delivery {
     lastMetersSeconds: number | null;
     unsent: { events: number; points: number };
 }
+
+export type TrackedPoint = z.infer<typeof PointSchema>;
+export type PointChunk = z.infer<typeof PointChunkSchema>;
+export type TrackedVisit = z.infer<typeof TrackedVisitSchema>;
+export type DeliveryState = z.infer<typeof DeliveryStateSchema>;
+
+type ClockCheck = TrackedVisit['clockCheck'];
+
+export const MAX_ACCURACY_M = 65;
+export const MAX_DELIVERY_AGE_MS = 12 * 60 * 60 * 1_000;
+export const FUTURE_TOLERANCE_MS = 5 * 60 * 1_000;
+export const CLOCK_TOLERANCE_MS = 60 * 1_000;
 
 const VisitEventSchema = z.object({ type: VisitEventTypeSchema, at: z.string() });
 export const PointSchema = z.object({ at: z.string(), position: LngLatSchema, accuracyM: z.number().nullable() });
@@ -50,11 +57,6 @@ const TrackedVisitSchema = z.object({
     points: z.array(PointSchema),
 });
 const DeliveryStateSchema = z.object({ currentId: z.string().nullable(), visits: z.record(z.string(), TrackedVisitSchema) });
-
-export type TrackedPoint = z.infer<typeof PointSchema>;
-export type PointChunk = z.infer<typeof PointChunkSchema>;
-export type TrackedVisit = z.infer<typeof TrackedVisitSchema>;
-export type DeliveryState = z.infer<typeof DeliveryStateSchema>;
 
 export const deliveryStateDefinition: DurableEntryDefinition<DeliveryState> = {
     schema: DeliveryStateSchema,
@@ -137,8 +139,6 @@ export function finishActive(state: DeliveryState, requested: 'completed' | 'can
         events: [...visit.events, { type: status === 'completed' ? 'reached_door' : 'cancelled', at }],
     });
 }
-
-type ClockCheck = TrackedVisit['clockCheck'];
 
 export function checkClock(samples: readonly LocationSample[], previous: ClockCheck, now: Date): { check: ClockCheck; lagMs: number } {
     const newest = samples.map(({ recordedAt }) => Date.parse(recordedAt)).reduce((a, b) => (b > a ? b : a), -Infinity);

@@ -8,15 +8,10 @@ import type { HttpClient } from './http';
 import type { PointChunks } from './point-chunks';
 import { createSingleFlight } from './single-flight';
 
-export const DELIVERY_REQUEST_TIMEOUT_MS = 10_000;
-
 export interface DeliveryStateAccess {
     read(): Promise<DeliveryState>;
     change(update: (state: DeliveryState) => DeliveryState): Promise<DeliveryState>;
 }
-
-const VisitAnswerSchema = z.object({ id: z.string() });
-const PointsAnswerSchema = z.object({ accepted: z.number() });
 
 interface StepRequest {
     path: string;
@@ -30,6 +25,13 @@ interface Step {
     afterSent(visit: TrackedVisit): TrackedVisit;
     cleanup?: () => Promise<void>;
 }
+
+type Outcome = 'sent' | 'refused' | 'failed' | 'unreachable';
+
+export const DELIVERY_REQUEST_TIMEOUT_MS = 10_000;
+
+const VisitAnswerSchema = z.object({ id: z.string() });
+const PointsAnswerSchema = z.object({ accepted: z.number() });
 
 function pointsRequest(id: string, points: TrackedPoint[]): StepRequest | null {
     const [first] = points;
@@ -84,8 +86,6 @@ async function nextStep(visit: TrackedVisit, chunks: PointChunks): Promise<Step 
         afterSent: (current) => ({ ...current, points: current.points.filter((point) => point.at > last.at) }),
     };
 }
-
-type Outcome = 'sent' | 'refused' | 'failed' | 'unreachable';
 
 function outcomeOf(error: unknown): Outcome {
     if (!(error instanceof AssureddError) || isNetworkError(error)) return 'unreachable';

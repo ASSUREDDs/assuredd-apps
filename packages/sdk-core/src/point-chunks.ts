@@ -4,13 +4,13 @@ import { z } from 'zod';
 import { type DeliveryState, type PointChunk, PointSchema, type TrackedPoint, type TrackedVisit, withVisit } from './delivery-state';
 import type { DurableEntryDefinition, DurableStorage } from './durable';
 
-const chunkDefinition: DurableEntryDefinition<TrackedPoint[]> = { schema: z.array(PointSchema), fallback: [] };
-
 export interface PointChunks {
     read(chunk: PointChunk): Promise<TrackedPoint[]>;
     remove(chunk: PointChunk): Promise<void>;
     moveOut(state: DeliveryState, change: (update: (state: DeliveryState) => DeliveryState) => Promise<DeliveryState>): Promise<void>;
 }
+
+const chunkDefinition: DurableEntryDefinition<TrackedPoint[]> = { schema: z.array(PointSchema), fallback: [] };
 
 function pointsToMove({ status, points }: TrackedVisit): TrackedPoint[] {
     return status !== 'active' || points.length >= MAX_TRACK_BATCH ? points.slice(0, MAX_TRACK_BATCH) : [];

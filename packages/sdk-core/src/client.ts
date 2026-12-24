@@ -13,8 +13,6 @@ import { createRoutesModule, type RoutesModule } from './routes';
 import { defaultRandomUUID } from './uuid';
 import { createWriteQueue } from './write-queue';
 
-export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
-
 export interface AssureddClientOptions {
     baseUrl: string;
     auth: TokenProvider;
@@ -47,6 +45,8 @@ export interface ClientContext {
     onDestroy(cleanup: () => void): void;
     destroy(): void;
 }
+
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 const consoleLogger: Logger = {
     warn: (message, details) => console.warn(`[assuredd] ${message}`, ...(details === undefined ? [] : [details])),

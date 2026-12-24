@@ -17,9 +17,6 @@ import { type HttpClient, NoContentSchema } from './http';
 import { createSingleFlight } from './single-flight';
 import { createStore, type ReadableStore, readonly } from './store';
 
-export const QUEUED_WRITE_TIMEOUT_MS = 8_000;
-export const LOCAL_ID_PREFIX = 'local:';
-
 export type WriteAction =
     | { type: 'create_obstacle'; input: CreateObstacleRequest }
     | { type: 'vote_obstacle'; obstacleId: string; vote: ObstacleVote }
@@ -59,6 +56,9 @@ interface Waiter {
 }
 
 type DrainOutcome = 'empty' | 'waiting';
+
+export const QUEUED_WRITE_TIMEOUT_MS = 8_000;
+export const LOCAL_ID_PREFIX = 'local:';
 
 const queuedFields = { localId: z.string(), idempotencyKey: z.string(), createdAt: z.string() };
 const requestBody = <T>() => z.custom<T>((value) => typeof value === 'object' && value !== null);

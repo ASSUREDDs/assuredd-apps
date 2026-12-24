@@ -2,10 +2,6 @@ import { z } from 'zod';
 
 import type { KeyValueStorage, Logger } from './platform';
 
-export const DEFAULT_NAMESPACE = 'default';
-
-const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
-
 export interface DurableEntryDefinition<T> {
     schema: z.ZodType<T>;
     fallback: T;
@@ -44,6 +40,10 @@ interface Namespace {
     barrier: Promise<void>;
     slots: Map<string, Slot>;
 }
+
+export const DEFAULT_NAMESPACE = 'default';
+
+const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 const namespacesByStorage = new WeakMap<KeyValueStorage, Map<string, Namespace>>();
 

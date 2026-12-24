@@ -24,9 +24,6 @@ import { createLocationSwitch } from './location-switch';
 import { createPointChunks } from './point-chunks';
 import { createStore, type ReadableStore,readonly } from './store';
 
-export const PROCESSING_BUDGET_MS = 10_000;
-export const MAX_LABEL_LENGTH = 160;
-
 export interface StartDeliveryInput {
     destination: LngLat;
     label?: string;
@@ -52,6 +49,9 @@ export interface DeliveryTracking {
     module: DeliveriesModule;
     flush(): Promise<void>;
 }
+
+export const PROCESSING_BUDGET_MS = 10_000;
+export const MAX_LABEL_LENGTH = 160;
 
 export function createDeliveryTracking(context: ClientContext, http: HttpClient): DeliveryTracking {
     const { logger } = context;

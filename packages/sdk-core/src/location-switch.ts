@@ -1,8 +1,6 @@
 import { withDeadline } from './deadline';
 import type { LocationMode, LocationPermission, LocationUpdates } from './platform';
 
-export const LOCATION_TIMEOUT_MS = 10_000;
-
 export interface LocationSwitch {
     permission(): Promise<LocationPermission>;
     assumeRunning(mode: LocationMode): void;
@@ -13,6 +11,8 @@ interface SwitchState {
     tail: Promise<unknown>;
     mode: LocationMode | null | 'unsure' | undefined;
 }
+
+export const LOCATION_TIMEOUT_MS = 10_000;
 
 const statesByLocation = new WeakMap<LocationUpdates, SwitchState>();
 

@@ -5,8 +5,6 @@ import type { ClientContext } from './client';
 import { abortError, withDeadline } from './deadline';
 import { AssureddError, INVALID_RESPONSE, NETWORK_ERROR, UNAUTHORIZED } from './errors';
 
-export const NoContentSchema = z.null().transform(() => undefined);
-
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type QueryValue = string | number | boolean | null | undefined;
@@ -27,6 +25,8 @@ export interface HttpClient {
 }
 
 type Fetch = typeof fetch;
+
+export const NoContentSchema = z.null().transform(() => undefined);
 
 const STATUS_CODES: Partial<Record<number, string>> = {
     400: 'BAD_REQUEST',
