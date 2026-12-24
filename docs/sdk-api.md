@@ -118,8 +118,8 @@ type LocationPermission = 'always' | 'while_using' | 'denied';
 
 interface LocationUpdates {
     /** `approach`: coarse and battery-friendly. `near`: precise, inside the address zone. */
-    start(mode: LocationMode): Promise<void>;
-    stop(): Promise<void>;
+    start(mode: LocationMode): Promise<void>; // while running: switches to the given mode
+    stop(): Promise<void>; // does nothing when the updates are not running
     permission(): Promise<LocationPermission>;
 }
 
@@ -136,7 +136,7 @@ interface Logger {
 
 `sdk-react-native` provides all of them. A host app on another stack implements these interfaces itself.
 
-The SDK keeps its data under keys `assuredd:<courierId>:<name>` (the courier id URL-encoded) plus one index key `assuredd:<courierId>`, so it never touches the host's own keys. Each value is JSON `{ "v": <format version>, "data": … }`; the SDK migrates older versions and treats unreadable or unknown data as empty, with a warning to the logger. Writes to one key run one after another inside the SDK, so a background task and the UI in the same JS runtime cannot overwrite each other's changes.
+The SDK keeps its data under keys `assuredd:<courierId>:<name>` (the courier id URL-encoded) plus one index key `assuredd:<courierId>`, so it never touches the host's own keys. Each value is JSON `{ "v": <format version>, "data": … }`; the SDK migrates older versions and treats unreadable or unknown data as empty, with a warning to the logger. Writes to one key run one after another inside the SDK, so a background task and the UI in the same JS runtime cannot overwrite each other's changes. `deliveries.current` also follows changes made by another client on the same `storage` object and courier.
 
 ### State
 
@@ -321,6 +321,18 @@ interface LocationSample {
 ```
 
 Behaviour carried over from the MVP: samples worse than 65 m accuracy or outside the zone are dropped, points go to the server in batches of up to 200, a delivery left open for 12 hours is cancelled automatically.
+
+- **Samples.** A sample without a known accuracy is kept. Samples from before the start, more than 5 minutes in the future, or not newer than the last recorded point are dropped. When the phone clock and the time of the samples differ by the same amount (over 1 minute) in two batches in a row, the SDK takes the difference into account and measures `arrivedAt` by the phone clock.
+- **`start`** saves the delivery and works offline. It throws a `TypeError` for an invalid destination, cuts the label to 160 characters, and rejects when the `location` adapter cannot start: the delivery is then cancelled, also on the server. The `while_using` permission is enough to start.
+- **`processLocations`** resolves once the points are saved, the location mode is switched and one attempt to send is over, at most 10 s after saving. It rejects only when the samples cannot be saved. Without an active delivery it stops the updates.
+- **`resume`** also cancels a delivery older than 12 hours. It rejects when the updates cannot be restarted.
+- **A `location` adapter** that does not answer within 10 s counts as failed.
+- **`markDoorReached` and `cancel`** finish the delivery even when the updates cannot be stopped; the failure goes to the logger. They do nothing without an active delivery. A delivery older than 12 hours is cancelled even by `markDoorReached`.
+- **Sending order:** start of the delivery, events, points. Without network or without a signed-in courier everything waits. When the server fails on one delivery, that one waits and the others are still sent. A successful answer that does not match the contract counts as a failure. Data the server refuses for good is dropped with a warning in the logger; when the start itself is refused, the delivery is removed and `current` becomes `null`.
+- **After `dismiss`** unsent data is still delivered.
+- **Storage size.** The main tracking value keeps fewer than 200 points of the active delivery. Older unsent points are stored in values of their own, up to 200 points each, and removed once sent.
+- **`client.destroy()`** stops the location updates. After it `start` rejects and `processLocations` records nothing. An active delivery stays saved, and `resume` of the next client continues it.
+- **On the phone** coordinates and labels are stored as plain text by the `storage` adapter until they are sent. The integration guide must say so.
 
 ### Sync
 

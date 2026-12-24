@@ -2,9 +2,8 @@ import { API_BASE_PATH, ApiErrorResponseSchema } from '@app/contracts';
 import { z } from 'zod';
 
 import type { ClientContext } from './client';
+import { abortError, withDeadline } from './deadline';
 import { AssureddError, INVALID_RESPONSE, NETWORK_ERROR, UNAUTHORIZED } from './errors';
-
-export const NoContentSchema = z.null().transform(() => undefined);
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -26,6 +25,8 @@ export interface HttpClient {
 }
 
 type Fetch = typeof fetch;
+
+export const NoContentSchema = z.null().transform(() => undefined);
 
 const STATUS_CODES: Partial<Record<number, string>> = {
     400: 'BAD_REQUEST',
@@ -71,36 +72,13 @@ function errorFromResponse(status: number, body: unknown): AssureddError {
     return new AssureddError({ status, code, message, issues, details });
 }
 
-function abortError(signal: AbortSignal): unknown {
-    if (signal.reason !== undefined) return signal.reason;
-    const error = new Error('The operation was aborted');
-    error.name = 'AbortError';
-    return error;
-}
-
 function asUnauthorized(message: string, cause: unknown): AssureddError {
     return cause instanceof AssureddError ? cause : new AssureddError({ status: null, code: UNAUTHORIZED, message, cause });
 }
 
-async function withDeadline<T>(work: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
-    let stopWaiting = () => {};
-    const interruption = new Promise<never>((_, reject) => {
-        const timer = setTimeout(
-            () => reject(new AssureddError({ status: null, code: NETWORK_ERROR, message: 'The token provider did not answer in time' })),
-            timeoutMs,
-        );
-        const onAbort = () => reject(abortError(signal!));
-        signal?.addEventListener('abort', onAbort);
-        stopWaiting = () => {
-            clearTimeout(timer);
-            signal?.removeEventListener('abort', onAbort);
-        };
-    });
-    try {
-        return await Promise.race([work, interruption]);
-    } finally {
-        stopWaiting();
-    }
+function tokenDeadline<T>(work: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+    const timeoutError = () => new AssureddError({ status: null, code: NETWORK_ERROR, message: 'The token provider did not answer in time' });
+    return withDeadline(work, timeoutMs, timeoutError, signal);
 }
 
 export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): HttpClient {
@@ -126,7 +104,7 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
         const refresh = context.auth.refreshAccessToken;
         if (!refresh) return Promise.resolve(null);
         if (!refreshing) {
-            refreshing = withDeadline(refreshToken(refresh), context.requestTimeoutMs).finally(() => {
+            refreshing = tokenDeadline(refreshToken(refresh), context.requestTimeoutMs).finally(() => {
                 refreshing = null;
             });
         }
@@ -199,16 +177,16 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
         async request(request) {
             const { signal, timeoutMs = context.requestTimeoutMs } = request;
             if (signal?.aborted) throw abortError(signal);
-            let token = await withDeadline(readToken(), timeoutMs, signal);
+            let token = await tokenDeadline(readToken(), timeoutMs, signal);
             if (!token) {
-                token = await withDeadline(refreshOnce(), timeoutMs, signal);
+                token = await tokenDeadline(refreshOnce(), timeoutMs, signal);
                 if (!token) throw new AssureddError({ status: null, code: UNAUTHORIZED, message: 'No access token: the courier is not signed in' });
             }
             try {
                 return await send(request, token);
             } catch (error) {
                 if (!(error instanceof AssureddError && error.status === 401)) throw error;
-                const fresh = await withDeadline(refreshOnce(), timeoutMs, signal);
+                const fresh = await tokenDeadline(refreshOnce(), timeoutMs, signal);
                 if (!fresh) throw error;
                 return send(request, fresh);
             }

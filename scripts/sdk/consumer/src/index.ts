@@ -3,11 +3,14 @@ import {
     type AssureddClient,
     AssureddError,
     createAssureddClient,
+    type Delivery,
     type Entrance,
     isNetworkError,
     isTransientError,
     type KeyValueStorage,
     type LngLat,
+    type LocationSample,
+    type LocationUpdates,
     type Obstacle,
     type PendingObstacle,
     type PlatformAdapters,
@@ -15,6 +18,7 @@ import {
     type RouteState,
     type RouteWatcher,
     type SearchArea,
+    type StartDeliveryResult,
     type TokenProvider,
     type WriteResult,
 } from '@app/sdk-core';
@@ -34,7 +38,17 @@ const storage: KeyValueStorage = {
     },
 };
 const auth: TokenProvider = { getAccessToken: async () => 'token-from-the-host-app' };
-const platform: PlatformAdapters = { storage };
+const locationCalls: string[] = [];
+const location: LocationUpdates = {
+    start: async (mode) => {
+        locationCalls.push(mode);
+    },
+    stop: async () => {
+        locationCalls.push('stop');
+    },
+    permission: async () => 'while_using',
+};
+const platform: PlatformAdapters = { storage, location };
 
 const client: AssureddClient = createAssureddClient({ baseUrl: 'https://api.example.com', auth, platform, courierId: 'courier-1' });
 check(typeof client.destroy === 'function', 'the client has destroy()');
@@ -76,6 +90,15 @@ async function main(): Promise<void> {
     await watcher.checkNow();
     const route: RouteState = watcher.state.get();
     check(route.status === 'error' && isNetworkError(route.error), 'a watched route reports that there is no network');
+
+    const started: StartDeliveryResult = await client.deliveries.start({ destination: [24.03, 49.84], label: 'Rynok Square 1' });
+    check(started.status === 'started', 'a delivery starts offline');
+    const sample: LocationSample = { longitude: 24.031, latitude: 49.84, accuracyM: 10, recordedAt: new Date().toISOString() };
+    await client.deliveries.processLocations([sample]);
+    await client.deliveries.markDoorReached();
+    const delivery: Delivery | null = client.deliveries.current.get();
+    check(delivery?.status === 'completed' && delivery.unsent.points === 1, 'a delivery made offline keeps its points');
+    check(locationCalls.join() === 'approach,near,stop', 'location updates follow the delivery');
 
     client.destroy();
     client.destroy();

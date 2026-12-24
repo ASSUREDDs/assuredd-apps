@@ -2,10 +2,6 @@ import { z } from 'zod';
 
 import type { KeyValueStorage, Logger } from './platform';
 
-export const DEFAULT_NAMESPACE = 'default';
-
-const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
-
 export interface DurableEntryDefinition<T> {
     schema: z.ZodType<T>;
     fallback: T;
@@ -17,6 +13,8 @@ export interface DurableEntry<T> {
     readonly key: string;
     read(): Promise<T>;
     update(change: (current: T) => T): Promise<T>;
+    remove(): Promise<void>;
+    subscribe(listener: (value: T) => void): () => void;
 }
 
 export interface DurableStorage {
@@ -35,12 +33,17 @@ interface Slot {
     loaded: boolean;
     owner: unknown;
     value: unknown;
+    listeners: Set<() => void>;
 }
 
 interface Namespace {
     barrier: Promise<void>;
     slots: Map<string, Slot>;
 }
+
+export const DEFAULT_NAMESPACE = 'default';
+
+const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 const namespacesByStorage = new WeakMap<KeyValueStorage, Map<string, Namespace>>();
 
@@ -61,7 +64,7 @@ function namespaceFor(storage: KeyValueStorage, prefix: string): Namespace {
 function slotFor(shared: Namespace, storageKey: string): Slot {
     let slot = shared.slots.get(storageKey);
     if (!slot) {
-        slot = { tail: Promise.resolve(), loaded: false, owner: null, value: undefined };
+        slot = { tail: Promise.resolve(), loaded: false, owner: null, value: undefined, listeners: new Set() };
         shared.slots.set(storageKey, slot);
     }
     return slot;
@@ -136,12 +139,35 @@ export function createDurableStorage(storage: KeyValueStorage, options: DurableS
     async function write<T>(slot: Slot, storageKey: string, definition: DurableEntryDefinition<T>, value: T): Promise<void> {
         await storage.set(storageKey, JSON.stringify({ v: definition.version ?? 1, data: value }));
         slot.value = value;
+        notify(slot);
+    }
+
+    function notify(slot: Slot): void {
+        for (const listener of [...slot.listeners]) {
+            try {
+                listener();
+            } catch (error) {
+                logger.error('A listener of a stored value failed', error);
+            }
+        }
+    }
+
+    function forget(slot: Slot): void {
+        slot.loaded = false;
+        slot.value = undefined;
+        notify(slot);
     }
 
     const register = (key: string) =>
         enqueue(indexSlot, async () => {
             const keys = await load(indexSlot, prefix, indexDefinition);
             if (!keys.includes(key)) await write(indexSlot, prefix, indexDefinition, [...keys, key]);
+        });
+
+    const unregister = (key: string) =>
+        enqueue(indexSlot, async () => {
+            const keys = await load(indexSlot, prefix, indexDefinition);
+            if (keys.includes(key)) await write(indexSlot, prefix, indexDefinition, keys.filter((other) => other !== key));
         });
 
     return {
@@ -176,6 +202,19 @@ export function createDurableStorage(storage: KeyValueStorage, options: DurableS
                         await write(slot, storageKey, definition, next);
                         return next;
                     }),
+                remove: () =>
+                    run(async () => {
+                        await storage.remove(storageKey);
+                        forget(slot);
+                        await unregister(key);
+                    }),
+                subscribe(listener) {
+                    const onChange = () => listener(slot.loaded && slot.owner === definition ? (slot.value as T) : definition.fallback);
+                    slot.listeners.add(onChange);
+                    return () => {
+                        slot.listeners.delete(onChange);
+                    };
+                },
             };
         },
         clear() {
@@ -193,7 +232,7 @@ export function createDurableStorage(storage: KeyValueStorage, options: DurableS
                     }
                     await storage.remove(prefix);
                 } finally {
-                    for (const slot of shared.slots.values()) slot.loaded = false;
+                    for (const slot of shared.slots.values()) forget(slot);
                 }
             })();
             shared.barrier = done.catch(() => undefined);

@@ -4,6 +4,7 @@ dist/
 .env
 .expo/
 .idea
+CLAUDE.md
 
 apps/mobile/ios/
 apps/mobile/android/

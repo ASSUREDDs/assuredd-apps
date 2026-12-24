@@ -14,10 +14,8 @@ import type { ClientContext } from './client';
 import type { DurableEntryDefinition } from './durable';
 import { AssureddError, isUndelivered, OBSTACLE_NOT_FOUND } from './errors';
 import { type HttpClient, NoContentSchema } from './http';
-import { createStore, type ReadableStore,readonly } from './store';
-
-export const QUEUED_WRITE_TIMEOUT_MS = 8_000;
-export const LOCAL_ID_PREFIX = 'local:';
+import { createSingleFlight } from './single-flight';
+import { createStore, type ReadableStore, readonly } from './store';
 
 export type WriteAction =
     | { type: 'create_obstacle'; input: CreateObstacleRequest }
@@ -59,6 +57,9 @@ interface Waiter {
 
 type DrainOutcome = 'empty' | 'waiting';
 
+export const QUEUED_WRITE_TIMEOUT_MS = 8_000;
+export const LOCAL_ID_PREFIX = 'local:';
+
 const queuedFields = { localId: z.string(), idempotencyKey: z.string(), createdAt: z.string() };
 const requestBody = <T>() => z.custom<T>((value) => typeof value === 'object' && value !== null);
 
@@ -87,8 +88,6 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
     const appliedListeners = new Set<(applied: AppliedWrite) => void>();
     const createdIds = new Map<string, string>();
     const timeoutMs = Math.min(QUEUED_WRITE_TIMEOUT_MS, context.requestTimeoutMs);
-    let running: Promise<void> | null = null;
-    let requestedAgain = false;
 
     const read = async (): Promise<readonly QueuedWrite[]> => {
         const writes = await entry.read();
@@ -205,30 +204,15 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
         }
     };
 
-    const drain = async (): Promise<void> => {
+    const flush = createSingleFlight(async () => {
+        let outcome: DrainOutcome = 'waiting';
         try {
-            let outcome: DrainOutcome;
-            do {
-                requestedAgain = false;
-                outcome = await sendAll();
-            } while (requestedAgain && outcome === 'empty');
-            if (outcome === 'waiting') releaseWaiters();
-        } catch (error) {
-            releaseWaiters();
-            throw error;
+            outcome = await sendAll();
         } finally {
-            running = null;
+            if (outcome === 'waiting') releaseWaiters();
         }
-    };
-
-    const flush = (): Promise<void> => {
-        if (running) {
-            requestedAgain = true;
-            return running;
-        }
-        running = drain();
-        return running;
-    };
+        return outcome === 'empty';
+    });
 
     const logStorageError = (error: unknown) => logger.error('The queue of pending writes could not be read or saved', error);
 

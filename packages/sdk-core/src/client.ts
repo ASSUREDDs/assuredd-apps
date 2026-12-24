@@ -2,6 +2,7 @@ import { API_BASE_PATH } from '@app/contracts';
 
 import { type AddressesModule, createAddressesModule } from './addresses';
 import type { TokenProvider } from './auth';
+import { createDeliveryTracking, type DeliveriesModule } from './deliveries';
 import { createDurableStorage, type DurableStorage } from './durable';
 import { createEntrancesModule, type EntrancesModule } from './entrances';
 import { createHttpClient } from './http';
@@ -11,8 +12,6 @@ import type { LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from '
 import { createRoutesModule, type RoutesModule } from './routes';
 import { defaultRandomUUID } from './uuid';
 import { createWriteQueue } from './write-queue';
-
-export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 export interface AssureddClientOptions {
     baseUrl: string;
@@ -28,6 +27,7 @@ export interface AssureddClient {
     readonly entrances: EntrancesModule;
     readonly routes: RoutesModule;
     readonly addresses: AddressesModule;
+    readonly deliveries: DeliveriesModule;
     destroy(): void;
 }
 
@@ -45,6 +45,8 @@ export interface ClientContext {
     onDestroy(cleanup: () => void): void;
     destroy(): void;
 }
+
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 const consoleLogger: Logger = {
     warn: (message, details) => console.warn(`[assuredd] ${message}`, ...(details === undefined ? [] : [details])),
@@ -130,6 +132,7 @@ export function createAssureddClient(options: AssureddClientOptions): AssureddCl
         entrances: createEntrancesModule(http, queue, serverChanges),
         routes: createRoutesModule(context, http, serverChanges),
         addresses: createAddressesModule(http),
+        deliveries: createDeliveryTracking(context, http).module,
         destroy: () => context.destroy(),
     };
 }
