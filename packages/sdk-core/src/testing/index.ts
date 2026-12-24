@@ -8,6 +8,7 @@ import { createMemoryStorage, type MemoryStorage } from './memory-storage';
 export { createFakeClock, type FakeClock } from './fake-clock';
 export { createFakeLocation, type FakeLocation } from './fake-location';
 export { createFakeNetwork, type FakeNetwork } from './fake-network';
+export { createFakeServer, fakeObstacle, type FakeServer, json, offline, refuse, type Reply, type SentRequest } from './fake-server';
 export { createMemoryStorage, type MemoryStorage } from './memory-storage';
 
 export interface TestSetup {

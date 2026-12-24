@@ -2,8 +2,11 @@ import { API_BASE_PATH } from '@app/contracts';
 
 import type { TokenProvider } from './auth';
 import { createDurableStorage, type DurableStorage } from './durable';
+import { createHttpClient } from './http';
+import { createObstaclesModule, type ObstaclesModule } from './obstacles';
 import type { LocationUpdates, Logger, NetworkMonitor, PlatformAdapters } from './platform';
 import { defaultRandomUUID } from './uuid';
+import { createWriteQueue } from './write-queue';
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -17,6 +20,7 @@ export interface AssureddClientOptions {
 }
 
 export interface AssureddClient {
+    readonly obstacles: ObstaclesModule;
     destroy(): void;
 }
 
@@ -110,7 +114,10 @@ export function createClientContext(options: AssureddClientOptions): ClientConte
 
 export function createAssureddClient(options: AssureddClientOptions): AssureddClient {
     const context = createClientContext(options);
+    const http = createHttpClient(context);
+    const queue = createWriteQueue(context, http);
     return {
+        obstacles: createObstaclesModule(context, http, queue),
         destroy: () => context.destroy(),
     };
 }

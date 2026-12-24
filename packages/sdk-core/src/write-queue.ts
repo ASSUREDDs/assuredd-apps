@@ -12,7 +12,7 @@ import { z } from 'zod';
 
 import type { ClientContext } from './client';
 import type { DurableEntryDefinition } from './durable';
-import { AssureddError, INVALID_RESPONSE, isTransientError, UNAUTHORIZED } from './errors';
+import { AssureddError, isUndelivered, OBSTACLE_NOT_FOUND } from './errors';
 import type { HttpClient } from './http';
 import { createStore, type ReadableStore,readonly } from './store';
 
@@ -36,9 +36,16 @@ export type QueuedWrite = WriteAction & { localId: string; idempotencyKey: strin
 
 export type WriteResult<T> = { status: 'sent'; value: T } | { status: 'queued'; localId: string };
 
+export interface AppliedWrite {
+    write: QueuedWrite;
+    value: unknown;
+    gone: boolean;
+}
+
 export interface WriteQueue {
     readonly pending: ReadableStore<readonly QueuedWrite[]>;
     readonly lastError: ReadableStore<AssureddError | null>;
+    onApplied(listener: (applied: AppliedWrite) => void): () => void;
     submit<A extends WriteAction>(action: A): Promise<WriteResult<WriteValues[A['type']]>>;
     flush(): Promise<void>;
     clear(): Promise<void>;
@@ -67,18 +74,18 @@ const queueDefinition: DurableEntryDefinition<readonly QueuedWrite[]> = {
     fallback: [],
 };
 
-function mustWait(error: unknown): boolean {
-    if (!(error instanceof AssureddError)) return true;
-    if (isTransientError(error) || error.status === 401 || error.code === UNAUTHORIZED) return true;
-    return error.code === INVALID_RESPONSE && !error.issues;
+function targets(write: QueuedWrite, localId: string): write is Extract<QueuedWrite, { obstacleId: string }> {
+    return 'obstacleId' in write && write.obstacleId === localId;
 }
 
 export function createWriteQueue(context: ClientContext, http: HttpClient): WriteQueue {
     const { logger } = context;
     const entry = context.storage.entry('write-queue', queueDefinition);
     const pending = createStore<readonly QueuedWrite[]>([]);
-    const lastError = createStore<AssureddError | null>(null);
+    const lastError = createStore<AssureddError | null>(null, (error) => logger.error('A listener of the last error failed', error));
     const waiters = new Map<string, Waiter>();
+    const appliedListeners = new Set<(applied: AppliedWrite) => void>();
+    const createdIds = new Map<string, string>();
     const timeoutMs = Math.min(QUEUED_WRITE_TIMEOUT_MS, context.requestTimeoutMs);
     let running: Promise<void> | null = null;
     let requestedAgain = false;
@@ -122,7 +129,38 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
         }
     };
 
-    const forget = (write: QueuedWrite) => change((writes) => writes.filter((other) => other.localId !== write.localId));
+    const forget = async (write: QueuedWrite): Promise<QueuedWrite[]> => {
+        const orphans: QueuedWrite[] = [];
+        const createdId = createdIds.get(write.localId);
+        await change((writes) =>
+            writes.flatMap((other): QueuedWrite[] => {
+                if (other.localId === write.localId) return [];
+                if (!targets(other, write.localId)) return [other];
+                if (createdId) return [{ ...other, obstacleId: createdId }];
+                orphans.push(other);
+                return [];
+            }),
+        );
+        return orphans;
+    };
+
+    const withServerId = (write: QueuedWrite, writes: readonly QueuedWrite[]): QueuedWrite => {
+        if (!('obstacleId' in write) || !write.obstacleId.startsWith(LOCAL_ID_PREFIX)) return write;
+        const createdId = createdIds.get(write.obstacleId);
+        if (createdId) return { ...write, obstacleId: createdId };
+        if (writes.some((other) => other.type === 'create_obstacle' && other.localId === write.obstacleId)) return write;
+        throw new AssureddError({ status: null, code: OBSTACLE_NOT_FOUND, message: `No obstacle is waiting as "${write.obstacleId}"` });
+    };
+
+    const announce = (applied: AppliedWrite) => {
+        for (const listener of [...appliedListeners]) {
+            try {
+                listener(applied);
+            } catch (error) {
+                logger.error('A listener of applied writes failed', error);
+            }
+        }
+    };
 
     const deliver = async (write: QueuedWrite): Promise<'handled' | 'waiting'> => {
         let value: unknown;
@@ -130,17 +168,19 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
         try {
             value = await send(write);
         } catch (error) {
-            if (mustWait(error)) {
+            if (isUndelivered(error)) {
                 if (!(error instanceof AssureddError)) logger.warn(`Sending "${write.type}" failed and will be retried`, error);
                 return 'waiting';
             }
             refusal = error as AssureddError;
         }
 
-        await forget(write);
+        if (!refusal && write.type === 'create_obstacle') createdIds.set(write.localId, (value as Obstacle).id);
+        const orphans = await forget(write);
 
         const waiter = waiters.get(write.localId);
-        const obstacleIsGone = refusal?.code === 'OBSTACLE_NOT_FOUND';
+        const obstacleIsGone = refusal?.code === OBSTACLE_NOT_FOUND && 'obstacleId' in write;
+        if (!refusal || obstacleIsGone) announce({ write, value, gone: obstacleIsGone });
         if (!refusal || (obstacleIsGone && write.type === 'remove_obstacle')) {
             waiter?.sent(value);
         } else if (waiter) {
@@ -148,6 +188,10 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
         } else if (!obstacleIsGone) {
             logger.warn(`The server refused a queued "${write.type}" and it was dropped`, refusal);
             lastError.set(refusal);
+        }
+        for (const orphan of orphans) {
+            if (refusal && orphan.type === 'vote_obstacle') waiters.get(orphan.localId)?.refused(refusal);
+            else waiters.get(orphan.localId)?.sent(undefined);
         }
         return 'handled';
     };
@@ -195,6 +239,12 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
         pending: readonly(pending),
         lastError: readonly(lastError),
         flush,
+        onApplied(listener) {
+            appliedListeners.add(listener);
+            return () => {
+                appliedListeners.delete(listener);
+            };
+        },
         async submit<A extends WriteAction>(action: A) {
             type Result = WriteResult<WriteValues[A['type']]>;
             const idempotencyKey = context.randomUUID();
@@ -231,7 +281,7 @@ export function createWriteQueue(context: ClientContext, http: HttpClient): Writ
             result.catch(() => undefined);
 
             try {
-                await change((writes) => [...writes, write]);
+                await change((writes) => [...writes, withServerId(write, writes)]);
             } catch (error) {
                 stopWaiting();
                 throw error;

@@ -1,30 +1,17 @@
-import type { CreateObstacleRequest, Entrance, Obstacle } from '@app/contracts';
+import type { CreateObstacleRequest, Entrance } from '@app/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type AssureddClientOptions, createClientContext } from './client';
 import type { DurableEntryDefinition, DurableStorage } from './durable';
 import { createHttpClient, type HttpClient } from './http';
-import { createMemoryStorage, createTestSetup } from './testing';
+import { createFakeServer, createMemoryStorage, createTestSetup, fakeObstacle, json, offline, refuse, type Reply } from './testing';
 import { createWriteQueue, QUEUED_WRITE_TIMEOUT_MS } from './write-queue';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const QUEUE_KEY = 'assuredd:default:write-queue';
 
-const obstacle: Obstacle = {
-    id: ID,
-    kind: 'closed_arch',
-    status: 'active',
-    center: [30.5, 50.4],
-    radiusM: 10,
-    geometry: { type: 'Polygon', coordinates: [[[30.5, 50.4], [30.6, 50.4], [30.6, 50.5], [30.5, 50.4]]] },
-    comment: null,
-    createdBy: USER,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    expiresAt: null,
-    confirmations: { stillRelevant: 0, noLongerRelevant: 0 },
-    myVote: null,
-};
+const obstacle = fakeObstacle(1, { id: ID });
 const entrance: Entrance = {
     id: ID,
     house: [30.5, 50.4],
@@ -40,18 +27,6 @@ const create = (comment?: string) => ({ type: 'create_obstacle' as const, input:
 const vote = { type: 'vote_obstacle' as const, obstacleId: ID, vote: 'still_relevant' as const };
 const remove = { type: 'remove_obstacle' as const, obstacleId: ID };
 
-interface Sent {
-    method: string;
-    path: string;
-    key: string | undefined;
-    body: string | undefined;
-    signal: AbortSignal;
-}
-type Reply = (sent: Sent) => Response | Promise<Response>;
-
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-const refuse = (status: number, code: string) => json(status, { code, message: code });
-const offline: Reply = () => Promise.reject(new TypeError('Network request failed'));
 const accept: Reply = ({ method, path }) => {
     if (method === 'DELETE') return new Response(null, { status: 204 });
     return path.endsWith('/entrances') ? json(201, entrance) : json(201, obstacle);
@@ -77,20 +52,9 @@ function setup(initial: Reply = accept, overrides: Partial<AssureddClientOptions
     const base = createTestSetup();
     const logger = { warn: vi.fn(), error: vi.fn() };
     const options = { ...base.options, platform: { ...base.options.platform, storage }, logger, ...overrides };
-    const server = { reply: initial, sent: [] as Sent[] };
-    const fetchImpl = (async (url: string, init: RequestInit) => {
-        const sent: Sent = {
-            method: init.method!,
-            path: new URL(url).pathname,
-            key: (init.headers as Record<string, string>)['Idempotency-Key'],
-            body: init.body as string | undefined,
-            signal: init.signal!,
-        };
-        server.sent.push(sent);
-        return server.reply(sent);
-    }) as typeof fetch;
+    const server = createFakeServer(initial);
     const context = createClientContext(options);
-    const queue = createWriteQueue(context, createHttpClient(context, fetchImpl));
+    const queue = createWriteQueue(context, createHttpClient(context, server.fetch));
     return { queue, server, context, logger, storage, auth: base.auth };
 }
 
@@ -384,6 +348,85 @@ describe('createWriteQueue', () => {
         await vi.waitFor(() => expect(queue.pending.get()).toHaveLength(1));
         context.destroy();
         expect(await result).toMatchObject({ status: 'queued' });
+    });
+
+    it('turns the local id of a queued obstacle into the real one for the writes that follow', async () => {
+        const { queue, server } = setup(offline);
+        const created = await queue.submit(create());
+        const localId = created.status === 'queued' ? created.localId : '';
+        await queue.submit({ ...vote, obstacleId: localId });
+        await queue.submit({ ...remove, obstacleId: localId });
+        server.reply = accept;
+        server.sent = [];
+
+        await queue.flush();
+
+        expect(server.sent.map((sent) => `${sent.method} ${sent.path}`)).toEqual([
+            'POST /v1/obstacles',
+            `POST /v1/obstacles/${ID}/votes`,
+            `DELETE /v1/obstacles/${ID}`,
+        ]);
+        expect(await queue.submit({ ...remove, obstacleId: localId })).toMatchObject({ status: 'sent' });
+        expect(server.sent.at(-1)?.path).toBe(`/v1/obstacles/${ID}`);
+    });
+
+    it('accepts a removal by local id while the obstacle is being sent', async () => {
+        const { queue, server } = setup(offline);
+        const created = await queue.submit(create());
+        const localId = created.status === 'queued' ? created.localId : '';
+        let removal: ReturnType<typeof queue.submit> | undefined;
+        server.sent = [];
+        server.reply = (sent) => {
+            if (sent.method === 'POST') removal = queue.submit({ ...remove, obstacleId: localId });
+            return accept(sent);
+        };
+
+        await queue.flush();
+
+        expect(await removal).toMatchObject({ status: 'sent' });
+        expect(server.sent.map((sent) => sent.path)).toEqual(['/v1/obstacles', `/v1/obstacles/${ID}`]);
+    });
+
+    it('drops the writes that follow an obstacle the server refused', async () => {
+        const { queue, server } = setup(offline);
+        const created = await queue.submit(create());
+        const localId = created.status === 'queued' ? created.localId : '';
+        await queue.submit({ ...remove, obstacleId: localId });
+        server.reply = () => refuse(422, 'INVALID_OBSTACLE_GEOMETRY');
+        server.sent = [];
+
+        await queue.flush();
+
+        expect(server.sent).toHaveLength(1);
+        expect(queue.pending.get()).toEqual([]);
+        await expect(queue.submit({ ...remove, obstacleId: localId })).rejects.toMatchObject({ code: 'OBSTACLE_NOT_FOUND', status: null });
+        expect(server.sent).toHaveLength(1);
+    });
+
+    it('announces what reached the server, also when a listener throws', async () => {
+        const { queue, server, logger } = setup(offline);
+        const applied = vi.fn();
+        queue.onApplied(() => {
+            throw new Error('listener');
+        });
+        const stop = queue.onApplied(applied);
+        await queue.submit(create());
+        expect(applied).not.toHaveBeenCalled();
+
+        server.reply = (sent) => (sent.method === 'POST' ? accept(sent) : refuse(404, 'OBSTACLE_NOT_FOUND'));
+        await queue.submit(remove);
+        expect(applied.mock.calls.map(([{ write, gone }]) => [write.type, gone])).toEqual([
+            ['create_obstacle', false],
+            ['remove_obstacle', true],
+        ]);
+        expect(logger.error).toHaveBeenCalledTimes(2);
+
+        server.reply = () => refuse(403, 'FORBIDDEN');
+        await queue.submit(remove).catch(() => {});
+        stop();
+        server.reply = accept;
+        await queue.submit(create());
+        expect(applied).toHaveBeenCalledTimes(2);
     });
 
     it('clears pending writes and the last error, and stops sending what was cleared', async () => {

@@ -70,7 +70,8 @@ Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41]
 - [x] HTTP client: timeouts, `/v1`, error model, token provider ([#44](https://github.com/ASSUREDDs/assuredd-apps/issues/44)).
 - [x] Durable storage on `KeyValueStorage`: serialized writes per key, namespace per courier, format version, `clear()` ([#45](https://github.com/ASSUREDDs/assuredd-apps/issues/45)).
 - [x] Idempotency keys, offline write queue and flush ([#46](https://github.com/ASSUREDDs/assuredd-apps/issues/46)).
-- [ ] Obstacles and known obstacles, addresses, entrances.
+- [x] Obstacles and known obstacles ([#47](https://github.com/ASSUREDDs/assuredd-apps/issues/47)).
+- [ ] Addresses, entrances.
 - [ ] Route build and route watcher. Today the logic lives in the `useRoute` React hook and has to become a plain class.
 - [ ] Tracking: point selection, batches, sync, delivery state.
 - [x] Test runner: Vitest in `sdk-core`, run by `pnpm turbo test` in CI ([#42](https://github.com/ASSUREDDs/assuredd-apps/issues/42)).

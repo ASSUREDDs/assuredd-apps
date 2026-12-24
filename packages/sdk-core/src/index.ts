@@ -3,6 +3,8 @@ export type { AssureddClient, AssureddClientOptions } from './client';
 export { createAssureddClient } from './client';
 export type { AssureddErrorInit } from './errors';
 export { AssureddError, isNetworkError, isTransientError } from './errors';
+export type { SearchArea } from './known-obstacles';
+export type { ObstaclesModule, PendingObstacle } from './obstacles';
 export type {
     KeyValueStorage,
     LocationMode,
@@ -13,4 +15,5 @@ export type {
     PlatformAdapters,
 } from './platform';
 export type { ReadableStore } from './store';
+export type { WriteResult } from './write-queue';
 export type * from '@app/contracts';
