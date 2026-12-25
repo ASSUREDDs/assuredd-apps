@@ -10,7 +10,7 @@ function isRejectedByServer(error: unknown): boolean {
 export async function refreshTokens(): Promise<string> {
     const tokens = await getTokens();
     if (!tokens) {
-        throw new Error('No refresh token available');
+        throw new ApiError(401, 'No refresh token available', 'UNAUTHORIZED');
     }
 
     try {
