@@ -422,6 +422,7 @@ Codes are stable within API `/v1`; messages are for people and may change.
 | `ROUTE_BLOCKED` | 422 | A path exists only through active obstacles; `obstacleIds` lists them |
 | `ROUTE_TOO_LONG` | 422 | Start and destination are more than 15 km apart |
 | `ROUTING_UNAVAILABLE` | 503 | The router or the address search is down; retry later |
+| `REFRESH_IN_PROGRESS` | 503 | Our app's own sign-in only: the token was refreshed a moment ago; retry later |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |
 
 The HTTP status for each domain code follows `domain-error-http.mapper.ts`; the OpenAPI spec (`apps/api/openapi.json`) is the reference for request and response shapes.

@@ -1,18 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { REFRESH_TOKEN_REPOSITORY, type RefreshTokenRepository } from '@domain/auth/refresh-token.repository';
+import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
-import { TOKEN_SERVICE, type TokenService } from './ports/token.port';
+import { RefreshTokenFinder } from './refresh-token-finder';
 
 @Injectable()
 export class LogoutUseCase {
     constructor(
         @Inject(REFRESH_TOKEN_REPOSITORY) private readonly refreshTokensRepository: RefreshTokenRepository,
-        @Inject(TOKEN_SERVICE) private readonly tokens: TokenService,
+        @Inject(CLOCK) private readonly clock: Clock,
+        private readonly finder: RefreshTokenFinder,
     ) {}
 
     async execute(refreshToken: string): Promise<void> {
-        const { tokenId } = this.tokens.parseRefreshToken(refreshToken);
-        await this.refreshTokensRepository.revoke(tokenId);
+        const token = await this.finder.find(refreshToken);
+        if (token) await this.refreshTokensRepository.closeSession(token, this.clock.now());
     }
 }

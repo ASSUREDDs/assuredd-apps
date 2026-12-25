@@ -15,6 +15,8 @@ const EnvSchema = z.object({
     OBSTACLE_DISMISS_THRESHOLD: z.coerce.number().int().min(1).default(3),
     ACCESS_TTL_SEC: z.coerce.number().int().positive().default(900),
     REFRESH_TTL_SEC: z.coerce.number().int().positive().default(2592000),
+    REFRESH_PAUSE_SEC: z.coerce.number().int().nonnegative().default(30),
+    REFRESH_REPEAT_SEC: z.coerce.number().int().nonnegative().default(3600),
     API_DOCS_ENABLED: z.stringbool().optional(),
 });
 
