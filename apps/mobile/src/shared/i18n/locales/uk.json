@@ -108,6 +108,10 @@
     },
     "route": {
         "searchPlaceholder": "Адреса доставки",
+        "searchFailed": "Пошук адрес зараз не працює.",
+        "searchOffline": "Немає зв'язку. Перевірте інтернет.",
+        "searchRetry": "Спробувати ще раз",
+        "searchNothingFound": "Нічого не знайдено. Перевірте адресу.",
         "droppedPin": "Точка на карті",
         "longPressHint": "Або утримуйте будинок на карті",
         "building": "Будуємо маршрут…",

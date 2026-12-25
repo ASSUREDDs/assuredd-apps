@@ -108,6 +108,10 @@
     },
     "route": {
         "searchPlaceholder": "Delivery address",
+        "searchFailed": "Address search is not working right now.",
+        "searchOffline": "No connection. Check the internet.",
+        "searchRetry": "Try again",
+        "searchNothingFound": "Nothing found. Check the address.",
         "droppedPin": "Point on the map",
         "longPressHint": "Or press and hold a house on the map",
         "building": "Building the route…",
