@@ -151,6 +151,9 @@ Status: implemented, not yet tried on a device (type check, lint, a full JS bund
 - On screen: an offline-added obstacle is drawn faded on the map (tap it to cancel); a confirm or remove applies to the screen at once; a banner shows "N changes waiting" / "sending" / "N could not be saved".
 - Reads: every fresh answer is remembered on disk (up to 400 obstacles); with no answer the map shows what was last seen for that area, filtered by type and expiry.
 - Session fixes found on the way: opening the app offline no longer logs the courier out (the last profile is cached and tokens are only cleared when the server refuses them), and a failed refresh caused by no connection no longer wipes the tokens.
+- End of the session: only the answer `INVALID_REFRESH_TOKEN` signs the courier out. The sign-in screen opens at once and says that the session has expired. Any other unexpected answer (a changed format, 400, 404, a proxy page) keeps the courier signed in with the last profile. Queued obstacles and deliveries stay on the phone and go out after the same courier signs in, never with another courier's account, even if the courier changes while a request is waiting for its answer.
+- Locked phone: the tokens can be read after the first unlock (`AFTER_FIRST_UNLOCK`), so background tracking sends data with the screen locked. If the tokens cannot be read, nothing is dropped, and sending is tried again later.
+- Delivery in progress when the session ends: the phone keeps recording it, and the same courier continues it after signing in. If another courier signs in, the delivery is cancelled, and its data waits for its owner.
 - Not covered: connectivity events (a native NetInfo module would need an app rebuild); retries are timer based. Photos are still out. A vote on an obstacle that is itself still queued is not possible (it can only be cancelled).
 
 - Offline queue on the phone for creating and confirming obstacles (SQLite or MMKV).

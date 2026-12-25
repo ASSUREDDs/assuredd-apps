@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 
 import { OBSTACLE_COLORS, OBSTACLE_KIND_LABEL_KEYS, OBSTACLE_KINDS } from '@/entities/obstacle/lib/obstacle-style';
 import { useCreateObstacle } from '@/entities/obstacle/model/use-obstacles';
-import { useSessionStore } from '@/entities/session/session.store';
+import { useSessionUserId } from '@/entities/session/session.store';
 import { Button } from '@/shared/ui/Button';
 import { colors } from '@/shared/ui/theme/colors';
 
@@ -15,7 +15,7 @@ export function DraftPanel() {
     const { t } = useTranslation();
     const [showComment, setShowComment] = useState(false);
     const draft = useObstacleDraft();
-    const userId = useSessionStore((state) => state.user?.id ?? null);
+    const userId = useSessionUserId();
     const create = useCreateObstacle(userId);
 
     if (draft.step === 'idle') return null;

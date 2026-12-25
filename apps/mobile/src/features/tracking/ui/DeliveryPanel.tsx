@@ -34,7 +34,7 @@ function confirm(title: string, message: string, ok: string, cancel: string): Pr
 
 export function DeliveryPanel({ plan, label, userId }: DeliveryPanelProps) {
     const { t } = useTranslation();
-    const { visit, unsentPoints } = useCurrentDelivery();
+    const { visit, unsentPoints } = useCurrentDelivery(userId);
     const [isStarting, setIsStarting] = useState(false);
 
     async function handleStart() {

@@ -2,6 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { rememberSession } from '@/shared/api/token-storage';
+
 import { createObstacle, removeObstacle, voteObstacle } from '../api/obstacle.api';
 import { toPendingObstacles } from '../lib/pending-obstacle';
 import { flushQueue } from './flush-queue';
@@ -52,6 +54,7 @@ export function useOfflineSync(userId: string | null) {
 
         try {
             const result = await flushQueue(mine, {
+                isSameSession: rememberSession(),
                 send,
                 onDone: (action) => useOfflineQueue.getState().remove(action.id),
                 onRejected: (action) => {

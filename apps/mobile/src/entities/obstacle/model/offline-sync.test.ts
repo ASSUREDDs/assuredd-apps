@@ -1,13 +1,14 @@
-import { type CreateObstacleRequest, IDEMPOTENCY_KEY_HEADER, type Obstacle } from '@app/contracts';
+import { IDEMPOTENCY_KEY_HEADER } from '@app/contracts';
 import { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearTokens, setTokens } from '@/shared/api/token-storage';
+import { clearTokens, startSession } from '@/shared/api/token-storage';
 import { fileStorage } from '@/shared/lib/file-storage';
 import { answerWith, breakBody, mockFetch, offline } from '@/shared/testing/network';
 import { returnToApp } from '@/shared/testing/react-native';
 import { advance, renderHook } from '@/shared/testing/render';
 
+import { OBSTACLE, OBSTACLE_INPUT } from '../testing/obstacle';
 import { type QueuedAction, useOfflineQueue } from './offline-queue.store';
 import { useOfflineSync } from './use-offline-sync';
 import { useCreateObstacle, useRemoveObstacle, useVoteObstacle } from './use-obstacles';
@@ -15,23 +16,6 @@ import { useCreateObstacle, useRemoveObstacle, useVoteObstacle } from './use-obs
 const USER_ID = 'courier-1';
 const RETRY_INTERVAL_MS = 15_000;
 const ALL_ACTIONS = ['create', 'vote', 'remove'];
-
-const OBSTACLE: Obstacle = {
-    id: '0b0e6f5e-2f3c-4f43-8d57-0a0d3c8f1a01',
-    kind: 'incident',
-    status: 'active',
-    center: [24.03, 49.84],
-    radiusM: 10,
-    geometry: { type: 'Polygon', coordinates: [[[24.03, 49.84], [24.031, 49.84], [24.031, 49.841], [24.03, 49.84]]] },
-    comment: null,
-    createdBy: '3f0f6a53-9a2e-4c0b-8f43-0d0d4a1f2b11',
-    createdAt: '2026-01-01T10:00:00.000Z',
-    expiresAt: '2026-01-02T10:00:00.000Z',
-    confirmations: { stillRelevant: 1, noLongerRelevant: 0 },
-    myVote: 'still_relevant',
-};
-
-const INPUT: CreateObstacleRequest = { kind: 'incident', shape: { type: 'circle', center: [24.03, 49.84], radiusM: 10 } };
 
 function useQueue() {
     useOfflineSync(USER_ID);
@@ -42,7 +26,7 @@ async function actOffline(answer: () => Promise<Response> = offline) {
     const fetch = mockFetch(answer);
     const hook = await renderHook(useQueue);
     await act(async () => {
-        await hook.current.create.mutateAsync({ input: INPUT, idempotencyKey: 'create-1' });
+        await hook.current.create.mutateAsync({ input: OBSTACLE_INPUT, idempotencyKey: 'create-1' });
         await hook.current.vote.mutateAsync({ id: OBSTACLE.id, vote: 'still_relevant' });
         await hook.current.remove.mutateAsync('obstacle-2');
     });
@@ -70,7 +54,7 @@ const queue = () => useOfflineQueue.getState();
 
 beforeEach(async () => {
     vi.useFakeTimers();
-    await setTokens({ accessToken: 'access', refreshToken: 'refresh' });
+    await startSession({ accessToken: 'access', refreshToken: 'refresh' });
     useOfflineQueue.setState({ items: [], rejectedCount: 0, isSyncing: false });
 });
 

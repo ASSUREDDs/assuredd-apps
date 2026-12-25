@@ -10,7 +10,7 @@ import { OBSTACLE_KINDS } from '@/entities/obstacle/lib/obstacle-style';
 import { cancelQueuedAction, dismissRejected, useQueueStatus } from '@/entities/obstacle/model/use-offline-sync';
 import { useObstacles, useRemoveObstacle, useVoteObstacle } from '@/entities/obstacle/model/use-obstacles';
 import { useRoute } from '@/entities/route/model/use-route';
-import { useSessionStore } from '@/entities/session/session.store';
+import { useSessionStore, useSessionUserId } from '@/entities/session/session.store';
 import { mapUnavailableReason } from '@/features/map/lib/mapbox';
 import { UKRAINE_BOUNDS, type LngLat as MapLngLat } from '@/features/map/lib/ukraine';
 import { AppMap } from '@/features/map/ui/AppMap';
@@ -77,7 +77,7 @@ export default function MapScreen() {
 
     const { obstacles, tooLarge } = useObstacles(bounds, kinds);
     const selected = obstacles.find((o) => o.id === selectedId) ?? null;
-    const userId = user?.id ?? null;
+    const userId = useSessionUserId();
     const vote = useVoteObstacle(userId);
     const remove = useRemoveObstacle(userId);
     const { waiting, isSyncing, rejectedCount, pendingObstacles } = useQueueStatus(userId);
@@ -199,7 +199,7 @@ export default function MapScreen() {
                 {showCard && selected ? (
                     <ObstacleCard
                         obstacle={selected}
-                        canRemove={selected.createdBy === user?.id}
+                        canRemove={selected.createdBy === userId}
                         isBusy={vote.isPending || remove.isPending}
                         hasError={vote.isError || remove.isError}
                         onVote={(value) => vote.mutate({ id: selected.id, vote: value })}

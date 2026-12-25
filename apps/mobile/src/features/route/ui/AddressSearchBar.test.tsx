@@ -1,7 +1,7 @@
 import type { AddressSuggestion } from '@app/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setTokens } from '@/shared/api/token-storage';
+import { startSession } from '@/shared/api/token-storage';
 import { answerWith, hang, mockFetch, offline } from '@/shared/testing/network';
 
 import { CLEAR, FAILED, NOTHING_FOUND, OFFLINE, openSearchBar } from '../testing/search-bar';
@@ -20,7 +20,7 @@ const unavailable = answerWith(503, { code: 'ROUTING_UNAVAILABLE', message: 'Add
 
 beforeEach(async () => {
     vi.useFakeTimers();
-    await setTokens({ accessToken: 'access', refreshToken: 'refresh' });
+    await startSession({ accessToken: 'access', refreshToken: 'refresh' });
 });
 
 describe('address search: results', () => {

@@ -85,6 +85,14 @@ export async function dismissDelivery(): Promise<void> {
     void syncTracking();
 }
 
+export async function leaveForeignDelivery(userId: string): Promise<void> {
+    const visit = currentVisit(await getState());
+    if (!visit || visit.userId === userId) return;
+
+    await cancelDelivery();
+    await dismissDelivery();
+}
+
 export async function resumeTracking(): Promise<void> {
     if (!isTrackingSupported) return;
 

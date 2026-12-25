@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
+import { useSessionStore } from '@/entities/session/session.store';
 import { ApiError } from '@/shared/api/http';
 import { translateValidationIssue } from '@/shared/lib/validation-messages';
 import { Button } from '@/shared/ui/Button';
@@ -22,6 +23,7 @@ export function LoginForm() {
     const [password, setPassword] = useState('');
     const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
     const login = useLogin();
+    const isExpired = useSessionStore((state) => state.isExpired);
     const { t } = useTranslation();
 
     function handleSubmit() {
@@ -40,9 +42,10 @@ export function LoginForm() {
         login.mutate(parsed.data);
     }
 
-    const submitError = login.isError
-        ? t(getAuthErrorKey(login.error instanceof ApiError ? login.error.code : undefined))
-        : undefined;
+    function getMessage(): string | undefined {
+        if (login.isError) return t(getAuthErrorKey(login.error instanceof ApiError ? login.error.code : undefined));
+        return isExpired ? t('auth.errors.sessionExpired') : undefined;
+    }
 
     return (
         <View style={{ gap: 16 }}>
@@ -61,7 +64,7 @@ export function LoginForm() {
                 secureTextEntry
                 error={fieldErrors.password}
             />
-            <FormError message={submitError} />
+            <FormError message={getMessage()} />
             <Button label={t('auth.login.submit')} onPress={handleSubmit} loading={login.isPending} />
         </View>
     );

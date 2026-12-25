@@ -1,8 +1,8 @@
 import type { z } from 'zod';
 
-import { ApiError, request } from './http';
+import { ApiError, isTransientError, request } from './http';
 import { refreshTokens } from './refresh';
-import { getTokens } from './token-storage';
+import { getTokens, rememberSession } from './token-storage';
 
 let refreshPromise: Promise<string> | null = null;
 
@@ -20,13 +20,16 @@ export async function authorizedRequest<T extends z.ZodType>(
     schema: T,
     init?: RequestInit & { timeoutMs?: number },
 ): Promise<z.infer<T>> {
+    const isSameSession = rememberSession();
     const tokens = await getTokens();
 
     try {
         return await request(path, schema, { ...init, accessToken: tokens?.accessToken });
     } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
-            const accessToken = await refreshOnce();
+        if (error instanceof ApiError && error.status === 401 && isSameSession()) {
+            const accessToken = await refreshOnce().catch((refreshError: unknown) => {
+                throw isTransientError(refreshError) ? refreshError : error;
+            });
             return request(path, schema, { ...init, accessToken });
         }
         throw error;
