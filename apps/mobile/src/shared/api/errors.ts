@@ -8,12 +8,14 @@ export class ApiError extends Error {
     }
 }
 
-export function isNetworkError(error: unknown): boolean {
-    if (error instanceof ApiError) return false;
-    if (error instanceof Error) {
-        return error.name === 'AbortError' || /network request failed|failed to fetch|load failed|timed out/i.test(error.message);
+export class NetworkError extends Error {
+    constructor(message: string, options?: { cause: unknown }) {
+        super(message, options);
     }
-    return false;
+}
+
+export function isNetworkError(error: unknown): boolean {
+    return error instanceof NetworkError;
 }
 
 export function isTransientError(error: unknown): boolean {

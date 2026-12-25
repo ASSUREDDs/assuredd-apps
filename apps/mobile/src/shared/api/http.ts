@@ -2,7 +2,7 @@ import { API_BASE_PATH } from '@app/contracts';
 import type { z } from 'zod';
 
 import { API_URL } from '../config/env';
-import { ApiError } from './errors';
+import { ApiError, NetworkError } from './errors';
 
 export { ApiError, isNetworkError, isTransientError } from './errors';
 
@@ -11,16 +11,39 @@ interface RequestOptions extends RequestInit {
     timeoutMs?: number;
 }
 
+interface Answer {
+    status: number;
+    ok: boolean;
+    text: string;
+}
+
 const REQUEST_TIMEOUT_MS = 15_000;
 
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+async function send(url: string, { signal, ...init }: RequestInit, timeoutMs: number): Promise<Answer> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const abort = () => controller.abort();
+    const timeout = setTimeout(abort, timeoutMs);
+    if (signal?.aborted) abort();
+    signal?.addEventListener('abort', abort);
 
     try {
-        return await fetch(url, { signal: controller.signal, ...init });
+        const res = await fetch(url, { ...init, signal: controller.signal });
+        return { status: res.status, ok: res.ok, text: res.status === 204 ? '' : await res.text() };
+    } catch (cause) {
+        if (signal?.aborted) throw cause;
+        throw new NetworkError(controller.signal.aborted ? 'The request timed out' : 'The request failed', { cause });
     } finally {
         clearTimeout(timeout);
+        signal?.removeEventListener('abort', abort);
+    }
+}
+
+function parseJson(text: string) {
+    if (text === '') return null;
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
     }
 }
 
@@ -31,7 +54,7 @@ export async function request<T extends z.ZodType>(
 ): Promise<z.infer<T>> {
     const { accessToken, headers, timeoutMs = REQUEST_TIMEOUT_MS, ...rest } = init ?? {};
 
-    const res = await fetchWithTimeout(`${API_URL}${API_BASE_PATH}${path}`, {
+    const { status, ok, text } = await send(`${API_URL}${API_BASE_PATH}${path}`, {
         ...rest,
         headers: {
             'Content-Type': 'application/json',
@@ -40,10 +63,13 @@ export async function request<T extends z.ZodType>(
         },
     }, timeoutMs);
 
-    const body = await res.json().catch(() => null);
+    const body = parseJson(text);
 
-    if (!res.ok) {
-        throw new ApiError(res.status, body?.message ?? 'Request failed', body?.code);
+    if (!ok) {
+        throw new ApiError(status, body?.message ?? 'Request failed', body?.code);
+    }
+    if (body === undefined) {
+        throw new NetworkError('The answer did not come from the API');
     }
 
     const parsed = schema.safeParse(body);
