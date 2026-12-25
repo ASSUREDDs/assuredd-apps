@@ -6,6 +6,7 @@ import { rememberSession } from '@/shared/api/token-storage';
 
 import { sendTrackPoints, sendVisitEvent, startVisit } from '../api/visit.api';
 import { batchKey, takeBatch } from '../lib/tracking-logic';
+import { deleteOldVisits } from './old-visits';
 import { getState, updateState, updateVisit, visitsOf, withoutDelivered } from './tracking-state';
 
 let current: Promise<void> | null = null;
@@ -36,6 +37,7 @@ export function syncTracking(): Promise<void> {
 }
 
 async function syncOnce(): Promise<boolean> {
+    await deleteOldVisits();
     const isSameSession = rememberSession();
     const userId = await getSessionUserId();
     if (!userId) return false;

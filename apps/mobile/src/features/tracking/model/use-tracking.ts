@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+
+import { onReturnToApp } from '@/shared/lib/on-return-to-app';
 
 import { leaveForeignDelivery, resumeTracking } from './tracking-controller';
 import { syncTracking } from './track-sync';
@@ -30,12 +31,10 @@ export function useTrackingSync(userId: string | null): void {
     useEffect(() => {
         if (!userId) return;
 
-        const subscription = AppState.addEventListener('change', (next) => {
-            if (next !== 'active') return;
+        return onReturnToApp(() => {
             void resumeTracking();
             void syncTracking();
         });
-        return () => subscription.remove();
     }, [userId]);
 
     useEffect(() => {

@@ -1,14 +1,18 @@
 import { IDEMPOTENCY_KEY_HEADER } from '@app/contracts';
+import { hasStartedLocationUpdatesAsync, startLocationUpdatesAsync } from 'expo-location';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSessionStore } from '@/entities/session/session.store';
 import { OTHER_USER, rejectSession, signIn, USER } from '@/entities/session/testing/session';
 import { fileStorage } from '@/shared/lib/file-storage';
+import { UNSENT_DATA_MAX_AGE_MS } from '@/shared/lib/unsent-data';
 import { setPhone } from '@/shared/testing/expo-secure-store';
 import { answerWith, breakBody, mockFetch, offline, pauseAnswer } from '@/shared/testing/network';
 
+import { TRACKING_TASK } from '../lib/location-updates';
+import { deleteOldVisits } from './old-visits';
 import { syncTracking } from './track-sync';
-import { type TrackedVisit, type TrackingState, updateState } from './tracking-state';
+import { getState, type TrackedVisit, type TrackingState, updateState } from './tracking-state';
 
 const VISIT: TrackedVisit = {
     visitId: '6f1c1f0e-7f0a-4b52-9d3e-0c5a1c1b7a11',
@@ -53,7 +57,12 @@ function sentKeys(fetch: ReturnType<typeof mockFetch>) {
 
 const acceptAll = (url: string) => answerWith(200, url.endsWith('/points') ? { accepted: 1, ignored: 0 } : SAVED_VISIT)();
 
-beforeEach(() => signIn());
+const setAge = (ageMs: number) => vi.useFakeTimers({ now: Date.parse(VISIT.startedAt) + ageMs, toFake: ['Date'] });
+
+beforeEach(async () => {
+    setAge(60_000);
+    await signIn();
+});
 
 describe('delivery without a connection', () => {
     describe.each([
@@ -188,5 +197,52 @@ describe('delivery on a locked phone', () => {
 
         expect(fetch).not.toHaveBeenCalled();
         expect(await readFile()).toEqual([visit]);
+    });
+});
+
+describe('old deliveries', () => {
+    const FOREIGN: TrackedVisit = { ...VISIT, visitId: 'foreign', userId: OTHER_USER.id };
+    const RECENT: TrackedVisit = { ...VISIT, visitId: 'recent', startedAt: new Date(Date.parse(VISIT.startedAt) + 1).toISOString() };
+
+    it('are deleted from the file, whoever is signed in', async () => {
+        await updateState(() => ({ visits: { [VISIT.visitId]: VISIT, foreign: FOREIGN, recent: RECENT }, currentId: VISIT.visitId }));
+        useSessionStore.getState().clear();
+        setAge(UNSENT_DATA_MAX_AGE_MS);
+        await deleteOldVisits();
+        expect(await readFile()).toHaveLength(3);
+
+        setAge(UNSENT_DATA_MAX_AGE_MS + 1);
+        await deleteOldVisits();
+        expect(await readFile()).toEqual([RECENT]);
+        expect((await getState()).currentId).toBeNull();
+    });
+
+    it('leave the current delivery open when it is recent', async () => {
+        await updateState(() => ({ visits: { [VISIT.visitId]: VISIT, recent: RECENT }, currentId: 'recent' }));
+        await startLocationUpdatesAsync(TRACKING_TASK);
+        setAge(UNSENT_DATA_MAX_AGE_MS + 1);
+        await deleteOldVisits();
+
+        expect(await getState()).toEqual({ visits: { recent: RECENT }, currentId: 'recent' });
+        expect(await hasStartedLocationUpdatesAsync(TRACKING_TASK)).toBe(true);
+    });
+
+    it('stop the location updates when the current delivery is deleted', async () => {
+        await updateState(() => ({ visits: { [VISIT.visitId]: { ...VISIT, status: 'active' } }, currentId: VISIT.visitId }));
+        await startLocationUpdatesAsync(TRACKING_TASK);
+        setAge(UNSENT_DATA_MAX_AGE_MS + 1);
+        await deleteOldVisits();
+
+        expect(await hasStartedLocationUpdatesAsync(TRACKING_TASK)).toBe(false);
+    });
+
+    it('are never sent', async () => {
+        await save(VISIT);
+        setAge(UNSENT_DATA_MAX_AGE_MS + 1);
+        const fetch = mockFetch(acceptAll);
+        await syncTracking();
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(await readFile()).toEqual([]);
     });
 });
