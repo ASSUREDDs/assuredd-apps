@@ -4,7 +4,7 @@ import { REFRESH_TOKEN_REPOSITORY, type RefreshTokenRepository } from '@domain/a
 import { toPublicUser, type User } from '@domain/auth/user.entity';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
-import type { AuthSession } from './auth-session';
+import type { AuthSession, PreparedSession } from './auth-session';
 import { TOKEN_SERVICE, type TokenService } from './ports/token.port';
 
 @Injectable()
@@ -16,6 +16,12 @@ export class SessionIssuer {
     ) {}
 
     async issue(user: User): Promise<AuthSession> {
+        const { session, tokenRecord } = this.prepare(user);
+        await this.refreshTokensRepository.save(tokenRecord);
+        return session;
+    }
+
+    prepare(user: User): PreparedSession {
         const accessToken = this.tokens.signAccessToken({
             sub: user.id,
             email: user.email,
@@ -24,21 +30,17 @@ export class SessionIssuer {
         });
         const issued = this.tokens.issueRefreshToken();
 
-        await this.refreshTokensRepository.save({
-            id: issued.tokenId,
-            userId: user.id,
-            tokenHash: issued.tokenHash,
-            expiresAt: issued.expiresAt,
-            revokedAt: null,
-            replacedByTokenId: null,
-            createdAt: this.clock.now(),
-        });
-
         return {
-            accessToken,
-            refreshToken: issued.token,
-            refreshTokenId: issued.tokenId,
-            user: toPublicUser(user),
+            session: { accessToken, refreshToken: issued.token, user: toPublicUser(user) },
+            tokenRecord: {
+                id: issued.tokenId,
+                userId: user.id,
+                tokenHash: issued.tokenHash,
+                expiresAt: issued.expiresAt,
+                revokedAt: null,
+                replacedByTokenId: null,
+                createdAt: this.clock.now(),
+            },
         };
     }
 }

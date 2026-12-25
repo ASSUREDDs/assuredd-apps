@@ -6,6 +6,7 @@ export const AuthErrorCode = {
     InvalidCredentials: 'INVALID_CREDENTIALS',
     EmailAlreadyInUse: 'EMAIL_ALREADY_IN_USE',
     InvalidRefreshToken: 'INVALID_REFRESH_TOKEN',
+    RefreshInProgress: 'REFRESH_IN_PROGRESS',
     UserNotFound: 'USER_NOT_FOUND',
 } as const;
 
@@ -24,6 +25,12 @@ export class EmailAlreadyInUseError extends DomainError {
 export class InvalidRefreshTokenError extends DomainError {
     constructor() {
         super(AuthErrorCode.InvalidRefreshToken, 'Invalid refresh token');
+    }
+}
+
+export class RefreshInProgressError extends DomainError {
+    constructor() {
+        super(AuthErrorCode.RefreshInProgress, 'This token was refreshed a moment ago, retry later');
     }
 }
 

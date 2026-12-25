@@ -14,6 +14,7 @@ import {
     EmailAlreadyInUseError,
     InvalidCredentialsError,
     InvalidRefreshTokenError,
+    RefreshInProgressError,
     UserNotFoundError,
 } from '@domain/auth/domain-error';
 import { EntranceNotFoundError } from '@domain/entrances/domain-error';
@@ -36,6 +37,7 @@ export class DomainErrorHttpMapper {
         if (error instanceof EmailAlreadyInUseError) return new ConflictException(body);
         if (error instanceof InvalidCredentialsError) return new UnauthorizedException(body);
         if (error instanceof InvalidRefreshTokenError) return new UnauthorizedException(body);
+        if (error instanceof RefreshInProgressError) return new ServiceUnavailableException(body);
         if (error instanceof UserNotFoundError) return new UnauthorizedException(body);
 
         if (error instanceof ObstacleNotFoundError) return new NotFoundException(body);

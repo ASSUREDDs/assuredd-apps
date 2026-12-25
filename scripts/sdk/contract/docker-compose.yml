@@ -26,6 +26,7 @@ services:
       GEOCODER_URL: ${CONTRACT_GEOCODER_URL:-https://photon.komoot.io}
       ACCESS_TOKEN_SECRET: contract-tests-only-access-token-secret
       REFRESH_TOKEN_SECRET: contract-tests-only-refresh-token-secret
+      REFRESH_PAUSE_SEC: 2
     ports:
       - "127.0.0.1:${CONTRACT_API_PORT:-3551}:3000"
     extra_hosts:
