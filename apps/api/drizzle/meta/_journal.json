@@ -29,6 +29,13 @@
       "when": 1794344262122,
       "tag": "0003_stage5_visits_tracks",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798216077679,
+      "tag": "0004_refresh_tokens_user_index",
+      "breakpoints": true
     }
   ]
 }

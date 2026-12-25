@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { RefreshToken } from '@domain/auth/refresh-token.entity';
@@ -67,6 +67,11 @@ export class DrizzleRefreshTokenRepository implements RefreshTokenRepository {
                 .set({ revokedAt: at })
                 .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
         });
+    }
+
+    async deleteExpired(now: Date): Promise<number> {
+        const result = await this.db.delete(refreshTokens).where(lt(refreshTokens.expiresAt, now));
+        return result.rowCount ?? 0;
     }
 
     private withLockedUser<T>(userId: string, run: (tx: Transaction) => Promise<T>): Promise<T> {
