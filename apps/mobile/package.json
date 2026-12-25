@@ -27,16 +27,20 @@
     "react-native-safe-area-context": "^5.9.1",
     "react-native-screens": "^4.27.0",
     "react-native-svg": "15.15.4",
+    "zod": "^4.5.4",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/react": "~19.2.2",
+    "@types/react-test-renderer": "^19.1.0",
     "eslint": "^10.9.1",
     "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-boundaries": "^6.0.2",
+    "react-test-renderer": "19.2.3",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.69.0"
+    "typescript-eslint": "^8.69.0",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "expo start",
@@ -46,6 +50,7 @@
     "prebuild:staging": "APP_VARIANT=staging expo prebuild --clean",
     "prebuild:prod": "APP_VARIANT=production expo prebuild --clean",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src vitest.config.mts",
+    "test": "vitest run"
   }
 }

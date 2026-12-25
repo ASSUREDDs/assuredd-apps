@@ -38,4 +38,14 @@ export default tseslint.config(
             ],
         },
     },
+    {
+        files: ['src/**/*.{ts,tsx}'],
+        ignores: ['src/**/*.test.{ts,tsx}', 'src/**/testing/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                { patterns: [{ group: ['**/testing', '**/testing/**'], message: 'Test helpers must not get into the app' }] },
+            ],
+        },
+    },
 );
