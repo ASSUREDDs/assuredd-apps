@@ -8,6 +8,7 @@ export default defineConfig({
         alias: [
             { find: /^@domain\//, replacement: fromSrc('domain') },
             { find: /^@application\//, replacement: fromSrc('application') },
+            { find: /^@infrastructure\//, replacement: fromSrc('infrastructure') },
         ],
     },
     test: {

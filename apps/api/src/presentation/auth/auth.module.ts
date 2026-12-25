@@ -19,6 +19,7 @@ import { ArgonHasher } from '@infrastructure/auth/argon-hasher';
 import { DrizzleRefreshTokenRepository } from '@infrastructure/auth/drizzle-refresh-token.repository';
 import { DrizzleUserRepository } from '@infrastructure/auth/drizzle-user.repository';
 import { JwtTokenService } from '@infrastructure/auth/jwt-token.service';
+import { RefreshTokenCleanupJob } from '@infrastructure/auth/refresh-token-cleanup.job';
 import type { Env } from '@infrastructure/config';
 import { CryptoIdGenerator } from '@infrastructure/shared/crypto-id-generator';
 import { SystemClock } from '@infrastructure/shared/system-clock';
@@ -39,6 +40,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
         RefreshTokenFinder,
         DomainErrorHttpMapper,
         JwtAuthGuard,
+        RefreshTokenCleanupJob,
         { provide: USER_REPOSITORY, useClass: DrizzleUserRepository },
         { provide: REFRESH_TOKEN_REPOSITORY, useClass: DrizzleRefreshTokenRepository },
         { provide: PASSWORD_HASHER, useClass: ArgonHasher },

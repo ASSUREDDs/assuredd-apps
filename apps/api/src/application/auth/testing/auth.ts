@@ -59,6 +59,12 @@ class MemoryRefreshTokens implements RefreshTokenRepository {
         }
     }
 
+    async deleteExpired(now: Date): Promise<number> {
+        const expired = [...this.saved.values()].filter(({ expiresAt }) => expiresAt < now);
+        expired.forEach(({ id }) => this.saved.delete(id));
+        return expired.length;
+    }
+
     private change(id: string, changes: Partial<RefreshToken>): void {
         const token = this.saved.get(id);
         if (token) this.saved.set(id, { ...token, ...changes });
@@ -102,6 +108,7 @@ export function createAuth() {
     const logoutUseCase = new LogoutUseCase(refreshTokens, clock, finder);
 
     return {
+        clock,
         refreshTokens,
         signIn: async () => (await issuer.issue(USER)).refreshToken,
         signOut: (token: string) => logoutUseCase.execute(token),

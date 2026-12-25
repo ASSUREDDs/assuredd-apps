@@ -12,6 +12,7 @@ export interface RefreshTokenRepository {
     replace(replacement: TokenReplacement): Promise<boolean>;
     closeSession(token: RefreshToken, at: Date): Promise<void>;
     revokeAllForUser(userId: string, at: Date): Promise<void>;
+    deleteExpired(now: Date): Promise<number>;
 }
 
 export const REFRESH_TOKEN_REPOSITORY = Symbol('RefreshTokenRepository');

@@ -1,36 +1,22 @@
-import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import { OBSTACLE_REPOSITORY, type ObstacleRepository } from '@domain/obstacles/obstacle.repository';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
+import { PeriodicJob } from '@infrastructure/shared/periodic-job';
 
 const INTERVAL_MS = 5 * 60 * 1000;
 
 @Injectable()
-export class ObstacleExpiryJob implements OnModuleInit, OnModuleDestroy {
-    private readonly logger = new Logger(ObstacleExpiryJob.name);
-    private timer: NodeJS.Timeout | undefined;
-
+export class ObstacleExpiryJob extends PeriodicJob {
     constructor(
         @Inject(OBSTACLE_REPOSITORY) private readonly obstacles: ObstacleRepository,
         @Inject(CLOCK) private readonly clock: Clock,
-    ) {}
-
-    onModuleInit(): void {
-        this.timer = setInterval(() => void this.run(), INTERVAL_MS);
-        this.timer.unref();
-        void this.run();
+    ) {
+        super(INTERVAL_MS);
     }
 
-    onModuleDestroy(): void {
-        if (this.timer) clearInterval(this.timer);
-    }
-
-    private async run(): Promise<void> {
-        try {
-            const expired = await this.obstacles.expireDue(this.clock.now());
-            if (expired > 0) this.logger.log(`Expired ${expired} obstacle(s)`);
-        } catch (error) {
-            this.logger.error(error instanceof Error ? error.stack : error);
-        }
+    protected async run(): Promise<void> {
+        const expired = await this.obstacles.expireDue(this.clock.now());
+        if (expired > 0) this.logger.log(`Expired ${expired} obstacle(s)`);
     }
 }
