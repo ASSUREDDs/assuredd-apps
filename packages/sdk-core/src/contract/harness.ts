@@ -8,6 +8,7 @@ import { type Courier, createApi, realFetch } from './api';
 declare module 'vitest' {
     interface ProvidedContext {
         apiUrl: string;
+        geocoderUrl: string;
         needsRoutes: boolean;
         hasRoutes: boolean;
     }

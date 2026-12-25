@@ -7,6 +7,7 @@ import { SearchAddressesUseCase } from '@application/addresses/search-addresses.
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ApiAuth, ApiErrors } from '../openapi/api-error';
+import { DomainErrorHttpMapper } from '../shared/domain-error-http.mapper';
 import { AddressListResponseDto, SearchAddressesQueryDto } from './dto/address.dto';
 
 @ApiTags('addresses')
@@ -15,12 +16,18 @@ import { AddressListResponseDto, SearchAddressesQueryDto } from './dto/address.d
 @Controller('addresses')
 @UseGuards(JwtAuthGuard)
 export class AddressesController {
-    constructor(private readonly searchAddresses: SearchAddressesUseCase) {}
+    constructor(
+        private readonly searchAddresses: SearchAddressesUseCase,
+        private readonly errors: DomainErrorHttpMapper,
+    ) {}
 
     @Get('search')
     @ApiOkResponse({ type: AddressListResponseDto })
     async search(@Query() query: SearchAddressesQueryDto): Promise<AddressListResponse> {
         const near: LngLat | undefined = query.lng !== undefined && query.lat !== undefined ? [query.lng, query.lat] : undefined;
-        return { items: await this.searchAddresses.execute(query.q, near) };
+        const result = await this.searchAddresses.execute(query.q, near);
+        if (!result.ok) throw this.errors.toHttpException(result.error);
+
+        return { items: result.value };
     }
 }

@@ -19,6 +19,11 @@ if [ -z "${ASSUREDD_API_URL:-}" ]; then
     from_container="${valhalla/localhost/host.docker.internal}"
     export CONTRACT_VALHALLA_URL="${from_container/127.0.0.1/host.docker.internal}"
 
+    if [ -n "${GEOCODER_URL:-}" ]; then
+        from_container="${GEOCODER_URL/localhost/host.docker.internal}"
+        export CONTRACT_GEOCODER_URL="${from_container/127.0.0.1/host.docker.internal}"
+    fi
+
     "${stack[@]}" build api
     "${stack[@]}" up -d --wait db
     "${stack[@]}" run --rm --no-deps api node dist/migrate

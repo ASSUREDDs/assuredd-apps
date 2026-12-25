@@ -23,6 +23,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://postgres:postgres@db:5432/app
       VALHALLA_URL: ${CONTRACT_VALHALLA_URL:-http://host.docker.internal:8002}
+      GEOCODER_URL: ${CONTRACT_GEOCODER_URL:-https://photon.komoot.io}
       ACCESS_TOKEN_SECRET: contract-tests-only-access-token-secret
       REFRESH_TOKEN_SECRET: contract-tests-only-refresh-token-secret
     ports:
