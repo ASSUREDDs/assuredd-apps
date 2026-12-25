@@ -390,7 +390,9 @@ pnpm install
 
 `dependsOn: ["^build"]` means "build my dependencies first". That is why `typecheck` on the API always sees a fresh `contracts/dist`.
 
-Every package must have a script for every task listed here, otherwise Turborepo fails. Use `"echo skip"` as a placeholder where a real script does not exist yet. `packages/sdk-core` runs real tests with Vitest (`vitest run`); test files sit next to the code as `*.test.ts` and are left out of `dist`.
+Every package must have a script for every task listed here, otherwise Turborepo fails. Use `"echo skip"` as a placeholder where a real script does not exist yet. `packages/sdk-core` and `apps/mobile` run real tests with Vitest (`vitest run`); test files sit next to the code as `*.test.ts` or `*.test.tsx` and are left out of `dist` and of the app.
+
+The tests of `apps/mobile` run in Node, without a simulator. `vitest.config.mts` replaces React Native and the Expo modules with small in-memory versions from `src/shared/testing`; a test that needs another native module adds it there. The same folder has `mockFetch` with the error texts of Expo's `fetch`, and `render` for components and hooks. ESLint does not let the code of the app import from a `testing` folder. Do not put test files into `src/app`: Expo Router turns every file there into a screen.
 
 ---
 
