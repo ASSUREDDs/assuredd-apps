@@ -27,7 +27,7 @@ async function readQueue() {
 beforeEach(async () => {
     vi.useFakeTimers();
     await signIn();
-    useOfflineQueue.setState({ items: [], rejectedCount: 0, isSyncing: false });
+    useOfflineQueue.setState({ items: [], rejected: {}, isSyncing: false });
 
     mockFetch(offline);
     const app = await renderHook(useApp);
@@ -50,7 +50,7 @@ it('sends the obstacle after the same courier signs in', async () => {
 
     expect(fetch.mock.calls.filter(([, { method }]) => method === 'POST')).toHaveLength(1);
     expect(await readQueue()).toEqual([]);
-    expect(useOfflineQueue.getState().rejectedCount).toBe(0);
+    expect(useOfflineQueue.getState().rejected).toEqual({});
 });
 
 it('does not send the obstacle for another courier', async () => {

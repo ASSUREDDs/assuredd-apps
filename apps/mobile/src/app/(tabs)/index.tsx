@@ -177,7 +177,12 @@ export default function MapScreen() {
                 <ObstacleFilterBar selected={kinds} onChange={setKinds} />
                 {tooLarge ? <Text style={styles.zoomHint}>{t('obstacle.zoomIn')}</Text> : null}
                 {!destination ? <Text style={styles.zoomHint}>{t('route.longPressHint')}</Text> : null}
-                <SyncBanner waiting={waiting} isSyncing={isSyncing} rejectedCount={rejectedCount} onDismissRejected={dismissRejected} />
+                <SyncBanner
+                    waiting={waiting}
+                    isSyncing={isSyncing}
+                    rejectedCount={rejectedCount}
+                    onDismissRejected={() => userId && dismissRejected(userId)}
+                />
             </View>
 
             <View style={styles.bottom} pointerEvents="box-none">

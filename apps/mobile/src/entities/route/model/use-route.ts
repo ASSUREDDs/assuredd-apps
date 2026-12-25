@@ -1,11 +1,11 @@
 import type { RouteChangeReason, RoutePlan } from '@app/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 
 import { ApiError } from '@/shared/api/http';
 import { OBSTACLE_WRITE_KEY } from '@/shared/api/mutation-keys';
 import type { LngLat } from '@/shared/lib/geo';
+import { onReturnToApp } from '@/shared/lib/on-return-to-app';
 
 import { buildRoute, checkRoute } from '../api/route.api';
 
@@ -103,13 +103,11 @@ export function useRoute({ from, to }: UseRouteParams) {
         if (state.status !== 'ready') return;
 
         const interval = setInterval(() => void checkNow(), CHECK_INTERVAL_MS);
-        const subscription = AppState.addEventListener('change', (next) => {
-            if (next === 'active') void checkNow();
-        });
+        const stopListening = onReturnToApp(() => void checkNow());
 
         return () => {
             clearInterval(interval);
-            subscription.remove();
+            stopListening();
         };
     }, [state.status, checkNow]);
 

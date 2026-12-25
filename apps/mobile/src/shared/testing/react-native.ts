@@ -34,3 +34,7 @@ export const AppState = {
 export function returnToApp(): void {
     listeners.forEach((listener) => listener('active'));
 }
+
+export function leaveApp(): void {
+    listeners.forEach((listener) => listener('background'));
+}

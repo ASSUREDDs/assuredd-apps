@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 
 import { rememberSession } from '@/shared/api/token-storage';
+import { onReturnToApp } from '@/shared/lib/on-return-to-app';
 
 import { createObstacle, removeObstacle, voteObstacle } from '../api/obstacle.api';
 import { toPendingObstacles } from '../lib/pending-obstacle';
 import { flushQueue } from './flush-queue';
-import { type QueuedAction, useOfflineQueue } from './offline-queue.store';
+import { deleteOldActions, type QueuedAction, useOfflineQueue } from './offline-queue.store';
 import { obstacleKeys } from './use-obstacles';
 
 const RETRY_INTERVAL_MS = 15_000;
@@ -45,6 +45,7 @@ export function useOfflineSync(userId: string | null) {
 
     const flush = useCallback(async () => {
         if (!userId || isRunning.current) return;
+        deleteOldActions();
 
         const mine = useOfflineQueue.getState().items.filter((item) => item.userId === userId);
         if (mine.length === 0) return;
@@ -57,10 +58,7 @@ export function useOfflineSync(userId: string | null) {
                 isSameSession: rememberSession(),
                 send,
                 onDone: (action) => useOfflineQueue.getState().remove(action.id),
-                onRejected: (action) => {
-                    useOfflineQueue.getState().remove(action.id);
-                    useOfflineQueue.getState().addRejected(1);
-                },
+                onRejected: (action) => useOfflineQueue.getState().reject([action]),
                 onRetryLater: (action) => useOfflineQueue.getState().bumpAttempts(action.id),
             });
 
@@ -81,13 +79,11 @@ export function useOfflineSync(userId: string | null) {
         if (!hydrated || waiting === 0) return;
 
         const interval = setInterval(() => void flush(), RETRY_INTERVAL_MS);
-        const subscription = AppState.addEventListener('change', (next) => {
-            if (next === 'active') void flush();
-        });
+        const stopListening = onReturnToApp(() => void flush());
 
         return () => {
             clearInterval(interval);
-            subscription.remove();
+            stopListening();
         };
     }, [hydrated, waiting, flush]);
 }
@@ -95,7 +91,7 @@ export function useOfflineSync(userId: string | null) {
 export function useQueueStatus(userId: string | null) {
     const items = useOfflineQueue((state) => state.items);
     const isSyncing = useOfflineQueue((state) => state.isSyncing);
-    const rejectedCount = useOfflineQueue((state) => state.rejectedCount);
+    const rejectedCount = useOfflineQueue((state) => (userId ? (state.rejected[userId] ?? 0) : 0));
 
     const pendingObstacles = useMemo(() => toPendingObstacles(items, userId), [items, userId]);
     const waiting = useMemo(() => items.filter((item) => item.userId === userId).length, [items, userId]);
@@ -107,6 +103,6 @@ export function cancelQueuedAction(id: string): void {
     useOfflineQueue.getState().remove(id);
 }
 
-export function dismissRejected(): void {
-    useOfflineQueue.getState().clearRejected();
+export function dismissRejected(userId: string): void {
+    useOfflineQueue.getState().clearRejected(userId);
 }

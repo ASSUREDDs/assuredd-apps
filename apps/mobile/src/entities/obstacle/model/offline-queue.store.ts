@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { fileStorage } from '@/shared/lib/file-storage';
+import { isTooOld } from '@/shared/lib/unsent-data';
 
 interface QueuedBase {
     id: string;
@@ -20,13 +21,13 @@ export type NewQueuedAction = QueuedAction extends infer A ? (A extends QueuedBa
 
 interface OfflineQueueState {
     items: QueuedAction[];
-    rejectedCount: number;
+    rejected: Record<string, number>;
     isSyncing: boolean;
     enqueue: (userId: string, action: NewQueuedAction, id: string, now: Date) => void;
     remove: (id: string) => void;
+    reject: (items: QueuedAction[]) => void;
     bumpAttempts: (id: string) => void;
-    addRejected: (count: number) => void;
-    clearRejected: () => void;
+    clearRejected: (userId: string) => void;
     setSyncing: (isSyncing: boolean) => void;
 }
 
@@ -34,7 +35,7 @@ export const useOfflineQueue = create<OfflineQueueState>()(
     persist(
         (set) => ({
             items: [],
-            rejectedCount: 0,
+            rejected: {},
             isSyncing: false,
             enqueue: (userId, action, id, now) =>
                 set((state) =>
@@ -43,17 +44,38 @@ export const useOfflineQueue = create<OfflineQueueState>()(
                         : { items: [...state.items, { ...action, id, userId, createdAt: now.toISOString(), attempts: 0 } as QueuedAction] },
                 ),
             remove: (id) => set((state) => ({ items: state.items.filter((item) => item.id !== id) })),
+            reject: (items) =>
+                set((state) => {
+                    const ids = items.map(({ id }) => id);
+                    const rejected = { ...state.rejected };
+                    for (const { userId } of items) rejected[userId] = (rejected[userId] ?? 0) + 1;
+                    return { items: state.items.filter(({ id }) => !ids.includes(id)), rejected };
+                }),
             bumpAttempts: (id) =>
                 set((state) => ({ items: state.items.map((item) => (item.id === id ? { ...item, attempts: item.attempts + 1 } : item)) })),
-            addRejected: (count) => set((state) => ({ rejectedCount: state.rejectedCount + count })),
-            clearRejected: () => set({ rejectedCount: 0 }),
+            clearRejected: (userId) => set((state) => ({ rejected: { ...state.rejected, [userId]: 0 } })),
             setSyncing: (isSyncing) => set({ isSyncing }),
         }),
         {
             name: 'obstacle-queue',
             version: 1,
             storage: createJSONStorage(() => fileStorage),
-            partialize: (state) => ({ items: state.items, rejectedCount: state.rejectedCount }),
+            partialize: (state) => ({ items: state.items, rejected: state.rejected }),
         },
     ),
 );
+
+export function deleteOldActions(): void {
+    const run = () => {
+        const { items, reject } = useOfflineQueue.getState();
+        const now = new Date();
+        const old = items.filter(({ createdAt }) => isTooOld(createdAt, now));
+        if (old.length > 0) reject(old);
+    };
+    if (useOfflineQueue.persist.hasHydrated()) return run();
+
+    const unsubscribe = useOfflineQueue.persist.onFinishHydration(() => {
+        unsubscribe();
+        run();
+    });
+}
