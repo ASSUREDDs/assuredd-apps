@@ -25,6 +25,11 @@ export const ROUTE_TO: LngLat = [24.0297, 49.8397];
 
 export const realFetch = globalThis.fetch;
 
+export async function answers(url: URL): Promise<boolean> {
+    const response = await realFetch(url, { signal: AbortSignal.timeout(5_000) }).catch(() => null);
+    return response?.ok ?? false;
+}
+
 export function createApi(apiUrl: string): Api {
     const call = ({ method, path, authorization, body }: ApiCall): Promise<Response> => {
         const headers: Record<string, string> = body === undefined ? {} : { 'Content-Type': 'application/json' };

@@ -20,6 +20,7 @@ export default defineConfig({
         globalSetup: ['src/contract/setup.ts'],
         provide: {
             apiUrl: readApiUrl(),
+            geocoderUrl: process.env.GEOCODER_URL ?? 'https://photon.komoot.io',
             needsRoutes: process.env.CONTRACT_ROUTES_REQUIRED === '1',
         },
         testTimeout: 30_000,

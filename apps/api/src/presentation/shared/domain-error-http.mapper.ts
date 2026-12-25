@@ -9,6 +9,7 @@ import {
     UnprocessableEntityException,
 } from '@nestjs/common';
 
+import { AddressSearchUnavailableError } from '@domain/addresses/domain-error';
 import {
     EmailAlreadyInUseError,
     InvalidCredentialsError,
@@ -45,6 +46,7 @@ export class DomainErrorHttpMapper {
             return new UnprocessableEntityException({ ...body, obstacleIds: error.obstacleIds });
         if (error instanceof RouteTooLongError) return new UnprocessableEntityException(body);
         if (error instanceof RoutingUnavailableError) return new ServiceUnavailableException(body);
+        if (error instanceof AddressSearchUnavailableError) return new ServiceUnavailableException(body);
         if (error instanceof VisitNotFoundError) return new NotFoundException(body);
         if (error instanceof VisitIdTakenError) return new ConflictException(body);
         if (error instanceof ForbiddenError) return new ForbiddenException(body);

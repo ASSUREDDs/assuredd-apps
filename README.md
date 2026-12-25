@@ -1743,7 +1743,7 @@ It needs only a running Docker. The script (`scripts/sdk/contract/run.sh`):
 
 Your local database on port 5436 and its demo data are not touched. The first run builds the image and takes a few minutes; later runs use the Docker build cache.
 
-**Route checks** run only when the API can build routes; the output says whether they are on. The temporary API uses Valhalla at `http://localhost:8002`. Start it with `docker compose --profile routing up -d valhalla`. The graph must cover central Lviv, as the default extract does. The address check is skipped when the public geocoder does not answer.
+**Route checks** run only when the API can build routes; the output says whether they are on. The temporary API uses Valhalla at `http://localhost:8002`. Start it with `docker compose --profile routing up -d valhalla`. The graph must cover central Lviv, as the default extract does. The address check is skipped when the geocoder does not answer, and fails when it answers but the API still reports an error.
 
 | Variable | Default | Use |
 | --- | --- | --- |
@@ -1751,6 +1751,7 @@ Your local database on port 5436 and its demo data are not touched. The first ru
 | `ASSUREDD_API_URL` | not set | Test an API that already runs, without starting the temporary one |
 | `CONTRACT_ALLOW_REMOTE` | not set | `1` allows an `ASSUREDD_API_URL` that is not on this computer. Outside the local network it must use `https://` |
 | `VALHALLA_URL` | `http://localhost:8002` | Another Valhalla for the temporary API |
+| `GEOCODER_URL` | `https://photon.komoot.io` | Another Photon. With `ASSUREDD_API_URL`, set the one that API uses |
 
 The tests create couriers, deliveries and obstacles in central Lviv, so by default they refuse an API on another host. Never allow a server with real data: its couriers would get detours around test obstacles.
 

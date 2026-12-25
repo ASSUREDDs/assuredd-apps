@@ -1,7 +1,7 @@
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, inject, it } from 'vitest';
 
 import { type AddressSuggestion, AssureddError } from '../index';
-import type { Courier } from './api';
+import { answers, type Courier } from './api';
 import { api, exchangesOf, openDevice, randomPlace, shifted, wire } from './harness';
 
 let courier: Courier;
@@ -31,7 +31,12 @@ it('creates an entrance once, finds it near the house and removes it', async () 
 it('finds addresses near a point', async ({ skip }) => {
     const { client } = openDevice(courier);
     const answer = await client.addresses.search('Площа Ринок, Львів', { near: [24.0315, 49.8419] }).catch((error: unknown) => error);
-    if (answer instanceof AssureddError && answer.code === 'ROUTING_UNAVAILABLE') skip('The public geocoder does not answer');
+    if (answer instanceof AssureddError && answer.code === 'ROUTING_UNAVAILABLE') {
+        expect(answer.status).toBe(503);
+        const geocoderWorks = await answers(new URL('/api/?q=Lviv&limit=1', inject('geocoderUrl')));
+        skip(!geocoderWorks, 'The geocoder does not answer');
+    }
+    if (answer instanceof Error) throw answer;
 
     const [first] = answer as AddressSuggestion[];
     expect(first).toMatchObject({ label: expect.any(String), point: [expect.any(Number), expect.any(Number)] });

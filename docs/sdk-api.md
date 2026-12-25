@@ -421,7 +421,7 @@ Codes are stable within API `/v1`; messages are for people and may change.
 | `INVALID_OBSTACLE_GEOMETRY` | 422 | Obstacle shape invalid or too large |
 | `ROUTE_BLOCKED` | 422 | A path exists only through active obstacles; `obstacleIds` lists them |
 | `ROUTE_TOO_LONG` | 422 | Start and destination are more than 15 km apart |
-| `ROUTING_UNAVAILABLE` | 503 | The router is down; retry later |
+| `ROUTING_UNAVAILABLE` | 503 | The router or the address search is down; retry later |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |
 
 The HTTP status for each domain code follows `domain-error-http.mapper.ts`; the OpenAPI spec (`apps/api/openapi.json`) is the reference for request and response shapes.
