@@ -1749,7 +1749,7 @@ Your local database on port 5436 and its demo data are not touched. The first ru
 | --- | --- | --- |
 | `CONTRACT_API_PORT` | `3551` | Another port for the temporary API |
 | `ASSUREDD_API_URL` | not set | Test an API that already runs, without starting the temporary one |
-| `CONTRACT_ALLOW_REMOTE` | not set | `1` allows an `ASSUREDD_API_URL` that is not on this computer |
+| `CONTRACT_ALLOW_REMOTE` | not set | `1` allows an `ASSUREDD_API_URL` that is not on this computer. Outside the local network it must use `https://` |
 | `VALHALLA_URL` | `http://localhost:8002` | Another Valhalla for the temporary API |
 
 The tests create couriers, deliveries and obstacles in central Lviv, so by default they refuse an API on another host. Never allow a server with real data: its couriers would get detours around test obstacles.

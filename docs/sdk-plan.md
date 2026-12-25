@@ -78,6 +78,7 @@ Issue: [#17](https://github.com/ASSUREDDs/assuredd-apps/issues/17). Tasks: [#41]
 - [x] Test runner: Vitest in `sdk-core`, run by `pnpm turbo test` in CI ([#42](https://github.com/ASSUREDDs/assuredd-apps/issues/42)).
 - [x] CI installs the packed SDK in a clean project outside the monorepo, compiles and runs it (`pnpm sdk:check-install`, [#87](https://github.com/ASSUREDDs/assuredd-apps/issues/87)).
 - [x] Contract tests against the real API and database (`pnpm sdk:contract-tests`, [#52](https://github.com/ASSUREDDs/assuredd-apps/issues/52)).
+- [x] Plain `http://` API addresses only in the local network ([#95](https://github.com/ASSUREDDs/assuredd-apps/issues/95)).
 - [ ] Contract tests in CI ([#99](https://github.com/ASSUREDDs/assuredd-apps/issues/99)).
 - [ ] Unit tests for every module. Each module task brings its tests; the verification scripts used during the MVP become real tests.
 

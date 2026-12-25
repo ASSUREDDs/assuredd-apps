@@ -136,6 +136,7 @@ export function createHttpClient(context: ClientContext, fetchImpl?: Fetch): Htt
                 method: request.method,
                 headers,
                 body: request.body === undefined ? undefined : JSON.stringify(request.body),
+                redirect: 'error',
                 signal: linked.signal,
             });
             status = response.status;
