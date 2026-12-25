@@ -467,7 +467,7 @@ Adapters: `storage` on `expo-file-system` (atomic write through a temporary file
 | `useObstacles(area, { kinds })` | `{ obstacles, pending, isLoading, error, refetch }` |
 | `useObstacleActions()` | `{ create, vote, remove }`, each resolves to a `WriteResult` |
 | `useRoute({ to, from })` | `RouteState` plus `{ checkNow, dismissNotice }`; stops the watcher on unmount |
-| `useAddressSearch(query, { near })` | `{ results, isLoading, error }`, debounced |
+| `useAddressSearch(query, { near })` | `{ results, isLoading, isEmpty, error, refetch }`, debounced. No automatic retries, so that a failure shows at once |
 | `useCurrentDelivery()` | `Delivery \| null` plus `{ start, markDoorReached, cancel, dismiss }` |
 | `useSyncStatus()` | `SyncStatus` |
 
