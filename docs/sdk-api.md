@@ -70,7 +70,18 @@ interface AssureddClient {
 
 One client per signed-in courier. On sign-out the host calls `client.sync.clear()`, then `destroy()`, and only then creates the client of the next courier: both calls stop the location updates of the phone, whoever started them. With `courierId` set, data left by one courier is never sent with another courier's token, even if the host forgets `clear()`.
 
-`createAssureddClient` throws a `TypeError` for invalid options: a `baseUrl` that is not an http(s) origin or that already ends with `/v1`, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, a timeout that is not a positive number, or an empty `courierId`. Without `logger` the SDK writes warnings and errors to `console` with an `[assuredd]` prefix.
+`createAssureddClient` throws a `TypeError` for invalid options: a `baseUrl` that breaks the rules below, a token provider without `getAccessToken`, a storage adapter without `get`, `set` or `remove`, a timeout that is not a positive number, or an empty `courierId`. Without `logger` the SDK writes warnings and errors to `console` with an `[assuredd]` prefix.
+
+Rules for `baseUrl`:
+
+- It is a valid http(s) URL: a host, optionally with a port and a path. It has no user name, password, query, fragment, `.` or `..` in the path, and does not end with `/v1`. International domain names are written in punycode.
+- It uses `https://`. Over plain `http://` anyone on the way could read the access token and the position of the courier.
+- `http://` is allowed only for local development: `localhost`, `127.0.0.1`, `[::1]`, private IPv4 addresses (`10.0.0.0/8` with the Android emulator's `10.0.2.2`, `172.16.0.0/12`, `192.168.0.0/16`) and `*.local` names. The whole host must match, so `http://localhost.example.com` is rejected. Other local addresses, such as `127.0.0.2`, `169.254.0.0/16`, local IPv6 and Docker names like `http://api:3000`, need `https://`.
+- The SDK cannot tell a development build from a release. The host app must set an `https://` address in release builds: on someone else's Wi-Fi a private address or a `*.local` name can belong to anyone.
+
+The text of the error does not repeat the address, because it could contain a password.
+
+The SDK asks `fetch` not to follow redirects (`redirect: 'error'`): a redirect to `http://` would send the position unencrypted. A redirect answer is a `NETWORK_ERROR`. The `fetch` of React Native may ignore this option, so the API must not redirect to `http://`.
 
 ### Authorization
 

@@ -59,6 +59,7 @@ describe('http client: success', () => {
         expect(calls()[0][0]).toBe('https://api.test/v1/items?lng=24.03&lat=49.84&kind=a%2Cb');
         expect(calls()[0][1].method).toBe('GET');
         expect(calls()[0][1].body).toBeUndefined();
+        expect(calls()[0][1].redirect).toBe('error');
         expect(header(0, 'Authorization')).toBe('Bearer token-1');
         expect(header(0, 'Accept')).toBe('application/json');
         expect(header(0, 'Content-Type')).toBeUndefined();

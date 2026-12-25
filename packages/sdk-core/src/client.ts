@@ -1,7 +1,6 @@
-import { API_BASE_PATH } from '@app/contracts';
-
 import { type AddressesModule, createAddressesModule } from './addresses';
 import type { TokenProvider } from './auth';
+import { normalizeBaseUrl } from './base-url';
 import { createDeliveryTracking, type DeliveriesModule } from './deliveries';
 import { createDurableStorage, type DurableStorage } from './durable';
 import { createEntrancesModule, type EntrancesModule } from './entrances';
@@ -54,17 +53,6 @@ const consoleLogger: Logger = {
     warn: (message, details) => console.warn(`[assuredd] ${message}`, ...(details === undefined ? [] : [details])),
     error: (message, details) => console.error(`[assuredd] ${message}`, ...(details === undefined ? [] : [details])),
 };
-
-function normalizeBaseUrl(baseUrl: string): string {
-    const trimmed = typeof baseUrl === 'string' ? baseUrl.trim().replace(/\/+$/, '') : '';
-    if (!/^https?:\/\/[^/\s?#]+(\/[^\s?#]*)?$/.test(trimmed)) {
-        throw new TypeError(`baseUrl must be an http(s) origin, got "${String(baseUrl)}"`);
-    }
-    if (trimmed.endsWith(API_BASE_PATH)) {
-        throw new TypeError(`baseUrl must not include the API version: the SDK adds ${API_BASE_PATH} itself`);
-    }
-    return trimmed;
-}
 
 export function createClientContext(options: AssureddClientOptions): ClientContext {
     const baseUrl = normalizeBaseUrl(options.baseUrl);
