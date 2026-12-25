@@ -3,6 +3,7 @@ import { ApiError, isTransientError } from '@/shared/api/errors';
 import type { QueuedAction } from './offline-queue.store';
 
 export interface FlushDeps {
+    isSameSession: () => boolean;
     send: (action: QueuedAction) => Promise<void>;
     onDone: (action: QueuedAction) => void;
     onRejected: (action: QueuedAction) => void;
@@ -20,6 +21,7 @@ export async function flushQueue(actions: QueuedAction[], deps: FlushDeps): Prom
     let rejected = 0;
 
     for (let index = 0; index < actions.length; index++) {
+        if (!deps.isSameSession()) return { delivered, rejected, remaining: actions.length - index };
         const action = actions[index];
 
         try {

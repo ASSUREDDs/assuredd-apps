@@ -47,6 +47,14 @@ export function hangBody(_url: string, { signal }: RequestInit): Promise<Respons
     return Promise.resolve(new Response(body));
 }
 
+export function pauseAnswer(answer: () => Promise<Response>) {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    return { wait: () => released.then(answer), release };
+}
+
 export function captureError(promise: Promise<unknown>): Promise<unknown> {
     return promise.then(
         () => {

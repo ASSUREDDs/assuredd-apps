@@ -107,8 +107,12 @@ export function getSnapshot(): TrackingState {
     return snapshot;
 }
 
-export function hasUnsent(state: TrackingState): boolean {
-    return Object.values(state.visits).some((v) => !v.startSent || v.events.length > 0 || v.points.length > 0);
+export function visitsOf(state: TrackingState, userId: string | null): TrackedVisit[] {
+    return Object.values(state.visits).filter((visit) => visit.userId === userId);
+}
+
+export function hasUnsent(visits: TrackedVisit[]): boolean {
+    return visits.some((v) => !v.startSent || v.events.length > 0 || v.points.length > 0);
 }
 
 export function withoutDelivered(state: TrackingState): TrackingState {

@@ -1,10 +1,12 @@
 import { MAX_TRACK_BATCH } from '@app/contracts';
 
+import { getSessionUserId } from '@/entities/session/session.store';
 import { ApiError, isTransientError } from '@/shared/api/errors';
+import { rememberSession } from '@/shared/api/token-storage';
 
 import { sendTrackPoints, sendVisitEvent, startVisit } from '../api/visit.api';
 import { batchKey, takeBatch } from '../lib/tracking-logic';
-import { getState, updateState, updateVisit, withoutDelivered } from './tracking-state';
+import { getState, updateState, updateVisit, visitsOf, withoutDelivered } from './tracking-state';
 
 let current: Promise<void> | null = null;
 let runAgain = false;
@@ -34,19 +36,22 @@ export function syncTracking(): Promise<void> {
 }
 
 async function syncOnce(): Promise<boolean> {
-    const state = await getState();
+    const isSameSession = rememberSession();
+    const userId = await getSessionUserId();
+    if (!userId) return false;
 
-    for (const visitId of Object.keys(state.visits)) {
-        if (!(await syncVisit(visitId))) return false;
+    for (const visit of visitsOf(await getState(), userId)) {
+        if (!(await syncVisit(visit.visitId, isSameSession))) return false;
     }
 
     await updateState(withoutDelivered);
     return true;
 }
 
-async function syncVisit(visitId: string): Promise<boolean> {
+async function syncVisit(visitId: string, isSameSession: () => boolean): Promise<boolean> {
     const first = (await getState()).visits[visitId];
     if (!first) return true;
+    if (!isSameSession()) return false;
 
     if (!first.startSent) {
         try {
@@ -74,6 +79,7 @@ async function syncVisit(visitId: string): Promise<boolean> {
         const visit = (await getState()).visits[visitId];
         const event = visit?.events[0];
         if (!visit || !event) break;
+        if (!isSameSession()) return false;
 
         try {
             await sendVisitEvent(visitId, event);
@@ -86,6 +92,7 @@ async function syncVisit(visitId: string): Promise<boolean> {
     for (;;) {
         const visit = (await getState()).visits[visitId];
         if (!visit || visit.points.length === 0) break;
+        if (!isSameSession()) return false;
 
         const batch = takeBatch(visit.points, MAX_TRACK_BATCH);
         try {
