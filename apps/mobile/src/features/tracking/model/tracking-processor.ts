@@ -27,7 +27,7 @@ export async function processLocations(locations: RawLocation[], now: Date = new
         return;
     }
 
-    const recordable = selectRecordable(locations, visit.destination, TRACK_RADIUS_M, visit.lastRecordedAt);
+    const recordable = selectRecordable(locations, visit, TRACK_RADIUS_M);
     if (recordable.length === 0) return;
 
     const firstEntry = visit.enteredAt === null;

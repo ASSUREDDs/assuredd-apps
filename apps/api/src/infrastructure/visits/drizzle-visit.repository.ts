@@ -2,7 +2,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { LngLat } from '@domain/shared/geo';
-import type { NewVisit, TrackPoint, Visit, VisitEventType, VisitStatus } from '@domain/visits/visit.entity';
+import type { FinishedVisitStatus, NewVisit, TrackPoint, Visit, VisitEventType, VisitStatus } from '@domain/visits/visit.entity';
 import type { VisitRepository } from '@domain/visits/visit.repository';
 import { type Database, DB } from '@infrastructure/db';
 
@@ -42,7 +42,9 @@ function toVisit(row: VisitRow): Visit {
 }
 
 function whereUnfinished(tenantId: string, courierId: string, id: string): SQL {
-    return sql`id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND courier_id = ${courierId}::uuid AND finished_at IS NULL`;
+    return sql`
+        id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND courier_id = ${courierId}::uuid
+        AND finished_at IS NULL AND status <> 'completed'`;
 }
 
 @Injectable()
@@ -113,8 +115,8 @@ export class DrizzleVisitRepository implements VisitRepository {
         return result.rows.length;
     }
 
-    async cancelWithoutFinishTime(tenantId: string, courierId: string, id: string): Promise<Visit | null> {
-        await this.db.execute(sql`UPDATE delivery_visits SET status = 'cancelled' WHERE ${whereUnfinished(tenantId, courierId, id)}`);
+    async finishWithoutTime(tenantId: string, courierId: string, id: string, status: FinishedVisitStatus): Promise<Visit | null> {
+        await this.db.execute(sql`UPDATE delivery_visits SET status = ${status} WHERE ${whereUnfinished(tenantId, courierId, id)}`);
         return this.find(tenantId, courierId, id);
     }
 

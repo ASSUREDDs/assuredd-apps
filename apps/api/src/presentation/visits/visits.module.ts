@@ -1,4 +1,4 @@
-import { MAX_DELIVERY_AGE_MS } from '@app/contracts';
+import { FUTURE_TOLERANCE_MS, MAX_DELIVERY_AGE_MS } from '@app/contracts';
 import { Module } from '@nestjs/common';
 
 import { VISIT_REPOSITORY } from '@domain/visits/visit.repository';
@@ -30,7 +30,10 @@ import { VisitsController } from './visits.controller';
         DomainErrorHttpMapper,
         { provide: VISIT_REPOSITORY, useClass: DrizzleVisitRepository },
         { provide: CLOCK, useClass: SystemClock },
-        { provide: VISIT_POLICY, useValue: { maxAgeMs: MAX_DELIVERY_AGE_MS } satisfies VisitPolicy },
+        {
+            provide: VISIT_POLICY,
+            useValue: { maxAgeMs: MAX_DELIVERY_AGE_MS, clockToleranceMs: FUTURE_TOLERANCE_MS } satisfies VisitPolicy,
+        },
     ],
 })
 export class VisitsModule {}

@@ -9,6 +9,12 @@ export interface RawLocation {
     timestamp: number;
 }
 
+export interface RecordedDelivery {
+    destination: LngLat;
+    startedAt: string;
+    lastRecordedAt: string | null;
+}
+
 export interface BufferedPoint {
     at: string;
     position: LngLat;
@@ -23,16 +29,16 @@ export function isInsideZone(position: LngLat, destination: LngLat, radiusM: num
 
 export function selectRecordable(
     locations: RawLocation[],
-    destination: LngLat,
+    { destination, lastRecordedAt, startedAt }: RecordedDelivery,
     radiusM: number,
-    lastRecordedAt: string | null,
 ): BufferedPoint[] {
+    const earliestMs = Date.parse(startedAt);
     const lastMs = lastRecordedAt ? Date.parse(lastRecordedAt) : Number.NEGATIVE_INFINITY;
     const kept: BufferedPoint[] = [];
     let previousMs = lastMs;
 
     for (const location of [...locations].sort((a, b) => a.timestamp - b.timestamp)) {
-        if (location.timestamp <= previousMs) continue;
+        if (location.timestamp < earliestMs || location.timestamp <= previousMs) continue;
         if (location.accuracy !== null && location.accuracy > MAX_ACCURACY_M) continue;
 
         const position: LngLat = [location.longitude, location.latitude];
