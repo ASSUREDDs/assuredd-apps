@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { LngLat } from '@domain/shared/geo';
@@ -41,6 +41,10 @@ function toVisit(row: VisitRow): Visit {
     };
 }
 
+function whereUnfinished(tenantId: string, courierId: string, id: string): SQL {
+    return sql`id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND courier_id = ${courierId}::uuid AND finished_at IS NULL`;
+}
+
 @Injectable()
 export class DrizzleVisitRepository implements VisitRepository {
     constructor(@Inject(DB) private readonly db: Database) {}
@@ -71,22 +75,21 @@ export class DrizzleVisitRepository implements VisitRepository {
     }
 
     async applyEvent(tenantId: string, courierId: string, id: string, type: VisitEventType, at: Date): Promise<Visit | null> {
-        const own = sql`id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND courier_id = ${courierId}::uuid AND status = 'active'`;
+        const unfinished = whereUnfinished(tenantId, courierId, id);
         const when = sql`${at}::timestamptz`;
 
         switch (type) {
             case 'arrived_at_house':
-                await this.db.execute(sql`UPDATE delivery_visits SET arrived_at = COALESCE(arrived_at, ${when}) WHERE ${own}`);
+                await this.db.execute(sql`UPDATE delivery_visits SET arrived_at = COALESCE(arrived_at, ${when}) WHERE ${unfinished}`);
                 break;
             case 'reached_door':
                 await this.db.execute(sql`
                     UPDATE delivery_visits
-                    SET door_at = COALESCE(door_at, ${when}), status = 'completed', finished_at = COALESCE(finished_at, ${when})
-                    WHERE ${own}`);
+                    SET door_at = ${when}, status = 'completed', finished_at = ${when}
+                    WHERE ${unfinished}`);
                 break;
             case 'cancelled':
-                await this.db.execute(sql`
-                    UPDATE delivery_visits SET status = 'cancelled', finished_at = COALESCE(finished_at, ${when}) WHERE ${own}`);
+                await this.db.execute(sql`UPDATE delivery_visits SET status = 'cancelled', finished_at = ${when} WHERE ${unfinished}`);
                 break;
         }
 
@@ -108,6 +111,18 @@ export class DrizzleVisitRepository implements VisitRepository {
             ON CONFLICT (visit_id, recorded_at) DO NOTHING
             RETURNING id`);
         return result.rows.length;
+    }
+
+    async cancelWithoutFinishTime(tenantId: string, courierId: string, id: string): Promise<Visit | null> {
+        await this.db.execute(sql`UPDATE delivery_visits SET status = 'cancelled' WHERE ${whereUnfinished(tenantId, courierId, id)}`);
+        return this.find(tenantId, courierId, id);
+    }
+
+    async cancelActiveCreatedBefore(before: Date): Promise<number> {
+        const result = await this.db.execute(
+            sql`UPDATE delivery_visits SET status = 'cancelled' WHERE status = 'active' AND created_at < ${before}::timestamptz`,
+        );
+        return result.rowCount ?? 0;
     }
 
     async purgePointsBefore(before: Date): Promise<number> {

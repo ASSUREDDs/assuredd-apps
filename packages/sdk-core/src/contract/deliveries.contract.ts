@@ -1,3 +1,4 @@
+import { MAX_DELIVERY_AGE_MS } from '@app/contracts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Courier } from './api';
@@ -68,6 +69,20 @@ describe('a delivery', () => {
             doorAt: null,
             finishedAt: client.deliveries.current.get()!.finishedAt,
         });
+    });
+
+    it('forgotten for more than 12 hours has no finish time on the server', async () => {
+        const { client, clock, destination } = openRound(courier);
+        const started = startedDelivery(await client.deliveries.start({ destination }));
+        await client.sync.flush();
+        clock.advance(MAX_DELIVERY_AGE_MS + MINUTE_MS);
+
+        await client.deliveries.markDoorReached();
+        await client.sync.flush();
+
+        expect(client.sync.status.get()).toMatchObject({ pendingDeliveryEvents: 0, lastError: null });
+        expect(client.deliveries.current.get()).toMatchObject({ status: 'cancelled', finishedAt: expect.any(String) });
+        expect(await readVisit(courier, started.id)).toMatchObject({ status: 'cancelled', doorAt: null, finishedAt: null });
     });
 
     it('is dropped when its id belongs to another courier', async () => {

@@ -1,3 +1,5 @@
+import { MAX_DELIVERY_AGE_MS } from '@app/contracts';
+
 import { distanceM, type LngLat } from '@/shared/lib/geo';
 
 export interface RawLocation {
@@ -14,8 +16,6 @@ export interface BufferedPoint {
 }
 
 export const MAX_ACCURACY_M = 65;
-
-export const MAX_DELIVERY_AGE_MS = 12 * 60 * 60 * 1000;
 
 export function isInsideZone(position: LngLat, destination: LngLat, radiusM: number): boolean {
     return distanceM(position, destination) <= radiusM;
