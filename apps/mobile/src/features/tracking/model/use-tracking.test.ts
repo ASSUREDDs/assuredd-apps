@@ -1,3 +1,4 @@
+import { MAX_DELIVERY_AGE_MS } from '@app/contracts';
 import { startLocationUpdatesAsync, hasStartedLocationUpdatesAsync } from 'expo-location';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +8,7 @@ import { mockFetch, offline } from '@/shared/testing/network';
 import { advance, renderHook } from '@/shared/testing/render';
 
 import { TRACKING_TASK } from '../lib/location-updates';
+import { cancelDelivery, markDoorReached } from './tracking-controller';
 import { processLocations } from './tracking-processor';
 import { currentVisit, getState, type TrackedVisit, updateState } from './tracking-state';
 import { useCurrentDelivery, useTrackingSync } from './use-tracking';
@@ -86,5 +88,21 @@ describe('delivery in progress when the session ends', () => {
         expect(await hasStartedLocationUpdatesAsync(TRACKING_TASK)).toBe(false);
         expect(await readVisit()).toMatchObject({ status: 'cancelled', events: [{ type: 'cancelled' }], points: [expect.anything()] });
         expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('finishing a delivery', () => {
+    it.each([
+        ['reaching the door within 12 hours completes it', markDoorReached, 0, 'completed', 'reached_door'],
+        ['reaching the door later cancels it', markDoorReached, 1, 'cancelled', 'cancelled'],
+        ['cancelling cancels it', cancelDelivery, 0, 'cancelled', 'cancelled'],
+    ])('%s', async (_, finish, extraMs, status, type) => {
+        mockFetch(offline);
+        const now = new Date(STARTED_AT.getTime() + MAX_DELIVERY_AGE_MS + extraMs);
+        vi.setSystemTime(now);
+        await finish();
+
+        const at = now.toISOString();
+        expect(await readVisit()).toMatchObject({ status, doorAt: status === 'completed' ? at : null, events: [{ type, at }] });
     });
 });

@@ -1,4 +1,4 @@
-import { type LngLat, TRACK_RADIUS_M } from '@app/contracts';
+import { type LngLat, MAX_DELIVERY_AGE_MS, TRACK_RADIUS_M } from '@app/contracts';
 
 import { type DeliveryState, DeliveryStateSchema, type TrackedPoint, type TrackedVisit } from './delivery-schemas';
 import type { DurableEntryDefinition } from './durable';
@@ -33,7 +33,6 @@ export interface UnsentTotals {
 type ClockCheck = TrackedVisit['clockCheck'];
 
 export const MAX_ACCURACY_M = 65;
-export const MAX_DELIVERY_AGE_MS = 12 * 60 * 60 * 1_000;
 export const FUTURE_TOLERANCE_MS = 5 * 60 * 1_000;
 export const CLOCK_TOLERANCE_MS = 60 * 1_000;
 

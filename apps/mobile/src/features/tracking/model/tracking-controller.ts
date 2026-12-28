@@ -5,6 +5,7 @@ import type { LngLat } from '@/shared/lib/geo';
 
 import { isTrackingSupported } from '../lib/background-task';
 import { areLocationUpdatesRunning, startLocationUpdates, stopLocationUpdates } from '../lib/location-updates';
+import { isForgotten } from '../lib/tracking-logic';
 import { syncTracking } from './track-sync';
 import { currentVisit, getState, updateState, updateVisit } from './tracking-state';
 
@@ -60,11 +61,13 @@ export async function startDelivery(input: StartDeliveryInput): Promise<StartDel
     }
 }
 
-async function finish(status: 'completed' | 'cancelled'): Promise<void> {
+async function finish(requested: 'completed' | 'cancelled'): Promise<void> {
     const visit = currentVisit(await getState());
     if (!visit || visit.status !== 'active') return;
 
-    const at = new Date().toISOString();
+    const now = new Date();
+    const at = now.toISOString();
+    const status = isForgotten(visit.startedAt, now) ? 'cancelled' : requested;
     await updateVisit(visit.visitId, (v) => ({
         ...v,
         status,

@@ -13,6 +13,7 @@ export type TrackBatchResponse = z.infer<typeof TrackBatchResponseSchema>;
 
 export const TRACK_RADIUS_M = 300;
 export const MAX_TRACK_BATCH = 200;
+export const MAX_DELIVERY_AGE_MS = 12 * 60 * 60 * 1000;
 
 export const VisitStatusSchema = z.enum(['active', 'completed', 'cancelled']);
 
