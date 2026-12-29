@@ -4,7 +4,7 @@ import { err, ok, type Result } from '@domain/shared/result';
 import { VisitNotFoundError } from '@domain/visits/domain-error';
 import { type Visit, type VisitEventType, VisitStatus } from '@domain/visits/visit.entity';
 import { VISIT_REPOSITORY, type VisitRepository } from '@domain/visits/visit.repository';
-import { decideVisitEvent, type VisitEventDecision, type VisitLimits } from '@domain/visits/visit-event';
+import { decideVisitEvent, VisitEventAction, type VisitEventDecision, type VisitLimits } from '@domain/visits/visit-event';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
 import { clockWarning } from './clock-warning';
@@ -34,7 +34,7 @@ export class RecordVisitEventUseCase {
         if (!visit) return err(new VisitNotFoundError());
 
         const decision = decideVisitEvent(visit, type, at, this.clock.now(), this.limits);
-        if (visit.status === VisitStatus.Active && decision.action !== 'apply' && decision.clockErrorMs) {
+        if (visit.status === VisitStatus.Active && decision.action !== VisitEventAction.Apply && decision.clockErrorMs) {
             this.logger.warn(clockWarning(type, visitId, decision.clockErrorMs));
         }
 
@@ -45,11 +45,11 @@ export class RecordVisitEventUseCase {
     private async carryOut(decision: VisitEventDecision, visit: Visit, input: RecordVisitEventInput): Promise<Visit | null> {
         const { tenantId, courierId, visitId, type } = input;
         switch (decision.action) {
-            case 'ignore':
+            case VisitEventAction.Ignore:
                 return visit;
-            case 'finish_without_time':
+            case VisitEventAction.FinishWithoutTime:
                 return this.visits.finishWithoutTime(tenantId, courierId, visitId, decision.status);
-            case 'apply':
+            case VisitEventAction.Apply:
                 return this.visits.applyEvent(tenantId, courierId, visitId, type, decision.at);
         }
     }
