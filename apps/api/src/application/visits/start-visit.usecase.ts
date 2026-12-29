@@ -5,11 +5,11 @@ import { err, ok, type Result } from '@domain/shared/result';
 import { VisitIdTakenError, VisitNotFoundError } from '@domain/visits/domain-error';
 import type { Visit } from '@domain/visits/visit.entity';
 import { VISIT_REPOSITORY, type VisitRepository } from '@domain/visits/visit.repository';
-import { futureErrorMs } from '@domain/visits/visit-event';
+import { futureErrorMs, type VisitLimits } from '@domain/visits/visit-event';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
 import { clockWarning } from './clock-warning';
-import { VISIT_POLICY, type VisitPolicy } from './ports/visit-policy.port';
+import { VISIT_LIMITS } from './ports/visit-limits.port';
 
 export interface StartVisitInput {
     tenantId: string;
@@ -27,12 +27,12 @@ export class StartVisitUseCase {
     constructor(
         @Inject(VISIT_REPOSITORY) private readonly visits: VisitRepository,
         @Inject(CLOCK) private readonly clock: Clock,
-        @Inject(VISIT_POLICY) private readonly policy: VisitPolicy,
+        @Inject(VISIT_LIMITS) private readonly limits: VisitLimits,
     ) {}
 
     async execute(input: StartVisitInput): Promise<Result<Visit, VisitIdTakenError | VisitNotFoundError>> {
         const now = this.clock.now();
-        const clockErrorMs = futureErrorMs(input.startedAt, now, this.policy.clockToleranceMs);
+        const clockErrorMs = futureErrorMs(input.startedAt, now, this.limits.clockToleranceMs);
         const outcome = await this.visits.create({
             id: input.id,
             tenantId: input.tenantId,

@@ -4,11 +4,11 @@ import { err, ok, type Result } from '@domain/shared/result';
 import { VisitNotFoundError } from '@domain/visits/domain-error';
 import { type Visit, type VisitEventType, VisitStatus } from '@domain/visits/visit.entity';
 import { VISIT_REPOSITORY, type VisitRepository } from '@domain/visits/visit.repository';
-import { decideVisitEvent, type VisitEventDecision } from '@domain/visits/visit-event';
+import { decideVisitEvent, type VisitEventDecision, type VisitLimits } from '@domain/visits/visit-event';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
 import { clockWarning } from './clock-warning';
-import { VISIT_POLICY, type VisitPolicy } from './ports/visit-policy.port';
+import { VISIT_LIMITS } from './ports/visit-limits.port';
 
 export interface RecordVisitEventInput {
     tenantId: string;
@@ -25,7 +25,7 @@ export class RecordVisitEventUseCase {
     constructor(
         @Inject(VISIT_REPOSITORY) private readonly visits: VisitRepository,
         @Inject(CLOCK) private readonly clock: Clock,
-        @Inject(VISIT_POLICY) private readonly policy: VisitPolicy,
+        @Inject(VISIT_LIMITS) private readonly limits: VisitLimits,
     ) {}
 
     async execute(input: RecordVisitEventInput): Promise<Result<Visit, VisitNotFoundError>> {
@@ -33,7 +33,7 @@ export class RecordVisitEventUseCase {
         const visit = await this.visits.find(tenantId, courierId, visitId);
         if (!visit) return err(new VisitNotFoundError());
 
-        const decision = decideVisitEvent(visit, type, at, this.clock.now(), this.policy);
+        const decision = decideVisitEvent(visit, type, at, this.clock.now(), this.limits);
         if (visit.status === VisitStatus.Active && decision.action !== 'apply' && decision.clockErrorMs) {
             this.logger.warn(clockWarning(type, visitId, decision.clockErrorMs));
         }

@@ -6,7 +6,7 @@ import type { VisitRepository } from '@domain/visits/visit.repository';
 
 import { RecordVisitEventUseCase } from './record-visit-event.usecase';
 
-const POLICY = { maxAgeMs: 12 * 60 * 60 * 1000, clockToleranceMs: 5 * 60 * 1000 };
+const LIMITS = { maxAgeMs: 12 * 60 * 60 * 1000, clockToleranceMs: 5 * 60 * 1000 };
 const OWN = ['tenant', 'courier', 'visit'] as const;
 const NOW = new Date('2026-01-03T10:00:00.000Z');
 const VISIT: Visit = {
@@ -30,7 +30,7 @@ const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const recordEvent = new RecordVisitEventUseCase(
     { find, applyEvent, finishWithoutTime } as unknown as VisitRepository,
     { now: () => NOW },
-    POLICY,
+    LIMITS,
 );
 
 const record = (type: VisitEventType, at: string) =>
