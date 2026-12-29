@@ -8,6 +8,7 @@ import { VISIT_REPOSITORY, type VisitRepository } from '@domain/visits/visit.rep
 import { futureErrorMs } from '@domain/visits/visit-event';
 import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
 
+import { clockWarning } from './clock-warning';
 import { VISIT_POLICY, type VisitPolicy } from './ports/visit-policy.port';
 
 export interface StartVisitInput {
@@ -42,7 +43,7 @@ export class StartVisitUseCase {
         });
         if (outcome === 'taken') return err(new VisitIdTakenError());
         if (clockErrorMs && outcome === 'created') {
-            this.logger.warn(`Wrong phone clock: visit ${input.id} starts ${Math.round(clockErrorMs / 1000)} s in the future`);
+            this.logger.warn(clockWarning('start', input.id, clockErrorMs));
         }
 
         const visit = await this.visits.find(input.tenantId, input.courierId, input.id);

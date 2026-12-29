@@ -1,5 +1,7 @@
 import * as Location from 'expo-location';
 
+import type { RawLocation } from './tracking-logic';
+
 export type TrackingPhase = 'approach' | 'near';
 
 export const TRACKING_TASK = 'assuredd-courier-tracking';
@@ -19,6 +21,14 @@ function optionsFor(phase: TrackingPhase): Location.LocationTaskOptions {
         showsBackgroundLocationIndicator: true,
         foregroundService: NOTIFICATION,
     };
+}
+
+export function toRawLocation({ coords, timestamp }: Location.LocationObject): RawLocation {
+    return { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp };
+}
+
+export async function requestFreshLocation(): Promise<RawLocation> {
+    return toRawLocation(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 0 }));
 }
 
 export async function startLocationUpdates(phase: TrackingPhase): Promise<void> {

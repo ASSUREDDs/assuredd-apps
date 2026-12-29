@@ -83,6 +83,13 @@ it('changes nothing on an arrival with a wrong time, and warns', async () => {
     );
 });
 
+it('does not warn again about an event repeated after the visit is finished', async () => {
+    find.mockResolvedValue({ ...VISIT, status: 'completed' });
+    await record('reached_door', '2026-01-03T12:00:00.000Z');
+    await record('arrived_at_house', '2026-01-03T12:00:00.000Z');
+    expect(logger.warn).not.toHaveBeenCalled();
+});
+
 it('answers that a visit of another courier is not found', async () => {
     find.mockResolvedValue(null);
 

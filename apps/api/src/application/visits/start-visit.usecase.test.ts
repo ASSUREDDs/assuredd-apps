@@ -43,5 +43,8 @@ it('replaces a start further in the future with the time of the server, and warn
     await start(fromNow(TOLERANCE_MS + 1_000));
 
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ startedAt: NOW }));
-    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Wrong phone clock: visit visit starts 301 s in the future', 'StartVisitUseCase');
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        'Wrong phone clock: start of visit visit is 301 s in the future',
+        'StartVisitUseCase',
+    );
 });

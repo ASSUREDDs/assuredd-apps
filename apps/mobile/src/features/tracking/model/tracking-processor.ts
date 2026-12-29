@@ -1,7 +1,7 @@
 import { TRACK_RADIUS_M } from '@app/contracts';
 
 import { isForgotten, type RawLocation, selectRecordable } from '../lib/tracking-logic';
-import { startLocationUpdates, stopLocationUpdates } from '../lib/location-updates';
+import { requestFreshLocation, startLocationUpdates, stopLocationUpdates } from '../lib/location-updates';
 import { syncTracking } from './track-sync';
 import { currentVisit, getState, updateVisit } from './tracking-state';
 
@@ -27,19 +27,33 @@ export async function processLocations(locations: RawLocation[], now: Date = new
         return;
     }
 
-    const recordable = selectRecordable(locations, visit, TRACK_RADIUS_M);
-    if (recordable.length === 0) return;
+    let hasRecorded = false;
+    let isFirstEntry = false;
+    await updateVisit(visit.visitId, (v) => {
+        const recordable = v.status === 'active' ? selectRecordable(locations, v, TRACK_RADIUS_M) : [];
+        if (recordable.length === 0) return v;
 
-    const firstEntry = visit.enteredAt === null;
-    await updateVisit(visit.visitId, (v) => ({
-        ...v,
-        points: [...v.points, ...recordable],
-        lastRecordedAt: recordable[recordable.length - 1].at,
-        enteredAt: v.enteredAt ?? recordable[0].at,
-        events: v.enteredAt ? v.events : [...v.events, { type: 'arrived_at_house', at: recordable[0].at }],
-    }));
+        hasRecorded = true;
+        isFirstEntry = v.enteredAt === null;
+        return {
+            ...v,
+            points: [...v.points, ...recordable],
+            lastRecordedAt: recordable[recordable.length - 1].at,
+            enteredAt: v.enteredAt ?? recordable[0].at,
+            events: v.enteredAt ? v.events : [...v.events, { type: 'arrived_at_house', at: recordable[0].at }],
+        };
+    });
+    if (!hasRecorded) return;
 
-    if (firstEntry) await startLocationUpdates('near').catch(() => undefined);
+    if (isFirstEntry) await startLocationUpdates('near').catch(() => undefined);
 
     await Promise.race([syncTracking(), new Promise<void>((resolve) => setTimeout(resolve, SYNC_BUDGET_MS))]);
+}
+
+export async function recordCurrentLocation(): Promise<void> {
+    try {
+        await processLocations([await requestFreshLocation()]);
+    } catch {
+        return;
+    }
 }
