@@ -6,6 +6,10 @@ import { createFakeClock, type FakeClock } from '../testing';
 import type { Courier } from './api';
 import { type Device, type DeviceOptions, openDevice, randomPlace } from './harness';
 
+interface RoundOptions extends Pick<DeviceOptions, 'randomUUID'> {
+    startedAgoMs?: number;
+}
+
 export interface Round extends Device {
     clock: FakeClock;
     destination: LngLat;
@@ -15,8 +19,8 @@ export interface Round extends Device {
 const ROUND_STARTED_AGO_MS = 20 * 60_000;
 const METERS_PER_DEGREE = 111_320;
 
-export function openRound(courier: Courier, options: Pick<DeviceOptions, 'randomUUID'> = {}): Round {
-    const clock = createFakeClock(Date.now() - ROUND_STARTED_AGO_MS);
+export function openRound(courier: Courier, { startedAgoMs = ROUND_STARTED_AGO_MS, ...options }: RoundOptions = {}): Round {
+    const clock = createFakeClock(Date.now() - startedAgoMs);
     const destination = randomPlace();
     const walk = (count: number): LocationSample[] =>
         Array.from({ length: count }, (_, index) => {

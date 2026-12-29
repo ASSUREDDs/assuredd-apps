@@ -7,6 +7,7 @@ import { isTrackingSupported } from '../lib/background-task';
 import { areLocationUpdatesRunning, startLocationUpdates, stopLocationUpdates } from '../lib/location-updates';
 import { isForgotten } from '../lib/tracking-logic';
 import { syncTracking } from './track-sync';
+import { recordCurrentLocation } from './tracking-processor';
 import { currentVisit, getState, updateState, updateVisit } from './tracking-state';
 
 export interface StartDeliveryInput {
@@ -54,6 +55,7 @@ export async function startDelivery(input: StartDeliveryInput): Promise<StartDel
         }));
 
         await startLocationUpdates('approach');
+        void recordCurrentLocation();
         void syncTracking();
         return { ok: true, backgroundGranted: background.granted };
     } catch {

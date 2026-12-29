@@ -72,7 +72,7 @@ describe('a delivery', () => {
     });
 
     it('forgotten for more than 12 hours has no finish time on the server', async () => {
-        const { client, clock, destination } = openRound(courier);
+        const { client, clock, destination } = openRound(courier, { startedAgoMs: 2 * MAX_DELIVERY_AGE_MS });
         const started = startedDelivery(await client.deliveries.start({ destination }));
         await client.sync.flush();
         clock.advance(MAX_DELIVERY_AGE_MS + MINUTE_MS);
@@ -83,6 +83,19 @@ describe('a delivery', () => {
         expect(client.sync.status.get()).toMatchObject({ pendingDeliveryEvents: 0, lastError: null });
         expect(client.deliveries.current.get()).toMatchObject({ status: 'cancelled', finishedAt: expect.any(String) });
         expect(await readVisit(courier, started.id)).toMatchObject({ status: 'cancelled', doorAt: null, finishedAt: null });
+    });
+
+    it('made on a phone whose clock is two hours ahead is completed without the wrong times', async () => {
+        const { client, destination, walk } = openRound(courier, { startedAgoMs: -120 * MINUTE_MS });
+        const started = startedDelivery(await client.deliveries.start({ destination }));
+        await client.deliveries.processLocations(walk(3));
+        await client.deliveries.markDoorReached();
+        await client.sync.flush();
+
+        expect(client.sync.status.get()).toMatchObject({ pendingDeliveryEvents: 0, pendingTrackPoints: 0, lastError: null });
+        const visit = await readVisit(courier, started.id);
+        expect(visit).toMatchObject({ status: 'completed', arrivedAt: null, doorAt: null, finishedAt: null, pointCount: 0 });
+        expect(Math.abs(Date.parse(visit.startedAt) - Date.now())).toBeLessThan(MINUTE_MS);
     });
 
     it('is dropped when its id belongs to another courier', async () => {

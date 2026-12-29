@@ -106,3 +106,17 @@ describe('finishing a delivery', () => {
         expect(await readVisit()).toMatchObject({ status, doorAt: status === 'completed' ? at : null, events: [{ type, at }] });
     });
 });
+
+it('takes the arrival from the first location after the start, not from an old one', async () => {
+    mockFetch(offline);
+    await updateState((state) => ({ ...state, visits: { [VISIT.visitId]: { ...VISIT, enteredAt: null } } }));
+    const locationAt = (seconds: number) => ({ ...WALK, timestamp: STARTED_AT.getTime() + seconds * 1_000 });
+    await processLocations([locationAt(-600), locationAt(-1)]);
+    expect(await readVisit()).toMatchObject({ enteredAt: null, events: [], points: [] });
+
+    await processLocations([locationAt(-1), locationAt(0), locationAt(5)]);
+    const at = STARTED_AT.toISOString();
+    const { enteredAt, events, points } = await readVisit();
+    expect({ enteredAt, events }).toEqual({ enteredAt: at, events: [{ type: 'arrived_at_house', at }] });
+    expect(points.map((point) => point.at)).toEqual([at, new Date(STARTED_AT.getTime() + 5_000).toISOString()]);
+});

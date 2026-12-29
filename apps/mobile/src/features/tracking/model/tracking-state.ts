@@ -89,7 +89,8 @@ export function updateVisit(visitId: string, change: (visit: TrackedVisit) => Tr
     return updateState((state) => {
         const visit = state.visits[visitId];
         if (!visit) return state;
-        return { ...state, visits: { ...state.visits, [visitId]: change(visit) } };
+        const changed = change(visit);
+        return changed === visit ? state : { ...state, visits: { ...state.visits, [visitId]: changed } };
     });
 }
 

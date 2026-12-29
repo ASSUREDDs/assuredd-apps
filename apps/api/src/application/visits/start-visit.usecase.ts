@@ -1,10 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import type { LngLat } from '@domain/shared/geo';
 import { err, ok, type Result } from '@domain/shared/result';
 import { VisitIdTakenError, VisitNotFoundError } from '@domain/visits/domain-error';
 import type { Visit } from '@domain/visits/visit.entity';
 import { VISIT_REPOSITORY, type VisitRepository } from '@domain/visits/visit.repository';
+import { futureErrorMs, type VisitLimits } from '@domain/visits/visit-event';
+import { CLOCK, type Clock } from '@application/shared/ports/clock.port';
+
+import { clockWarning } from './clock-warning';
+import { VISIT_LIMITS } from './ports/visit-limits.port';
 
 export interface StartVisitInput {
     tenantId: string;
@@ -17,18 +22,29 @@ export interface StartVisitInput {
 
 @Injectable()
 export class StartVisitUseCase {
-    constructor(@Inject(VISIT_REPOSITORY) private readonly visits: VisitRepository) {}
+    private readonly logger = new Logger(StartVisitUseCase.name);
+
+    constructor(
+        @Inject(VISIT_REPOSITORY) private readonly visits: VisitRepository,
+        @Inject(CLOCK) private readonly clock: Clock,
+        @Inject(VISIT_LIMITS) private readonly limits: VisitLimits,
+    ) {}
 
     async execute(input: StartVisitInput): Promise<Result<Visit, VisitIdTakenError | VisitNotFoundError>> {
+        const now = this.clock.now();
+        const clockErrorMs = futureErrorMs(input.startedAt, now, this.limits.clockToleranceMs);
         const outcome = await this.visits.create({
             id: input.id,
             tenantId: input.tenantId,
             courierId: input.courierId,
             destination: input.destination,
             label: input.label?.length ? input.label : null,
-            startedAt: input.startedAt,
+            startedAt: clockErrorMs ? now : input.startedAt,
         });
         if (outcome === 'taken') return err(new VisitIdTakenError());
+        if (clockErrorMs && outcome === 'created') {
+            this.logger.warn(clockWarning('start', input.id, clockErrorMs));
+        }
 
         const visit = await this.visits.find(input.tenantId, input.courierId, input.id);
         return visit ? ok(visit) : err(new VisitNotFoundError());

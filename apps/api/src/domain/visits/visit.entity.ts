@@ -1,6 +1,7 @@
 import type { LngLat } from '@domain/shared/geo';
 
 export type VisitStatus = (typeof VisitStatus)[keyof typeof VisitStatus];
+export type FinishedVisitStatus = Exclude<VisitStatus, 'active'>;
 export type VisitEventType = (typeof VisitEventType)[keyof typeof VisitEventType];
 
 export interface NewVisit {
